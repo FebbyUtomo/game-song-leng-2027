@@ -2,6 +2,7 @@ package id.febby.songleng;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -26,7 +27,8 @@ public class MainActivity extends Activity {
     private final Handler timer = new Handler();
     private final ArrayList<Integer> selected = new ArrayList<>();
     private Game game;
-    private LinearLayout screen;
+    private LinearLayout root, screen, tablePanel;
+    private boolean landscape, compact;
     private ScrollView tableView;
     private List<Move> options;
     private boolean rankOrder;
@@ -43,6 +45,8 @@ public class MainActivity extends Activity {
             game = (Game) state.getSerializable("game");
             rankOrder = state.getBoolean("rank");
             lastExtension = state.getInt("extension", -1);
+            selected.addAll(state.getIntegerArrayList("selected"));
+            target = state.getInt("target", -1);
         }
         ScrollView page = new ScrollView(this);
         page.setFillViewport(true);
@@ -53,9 +57,14 @@ public class MainActivity extends Activity {
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        screen = column();
-        screen.setPadding(dp(12), dp(8), dp(12), dp(10));
-        page.addView(screen);
+        Configuration config = getResources().getConfiguration();
+        landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        compact = config.screenHeightDp < (landscape ? 330 : 610);
+        root = column();
+        int inset = dp(compact ? 3 : landscape ? 5 : 10);
+        root.setPadding(inset, inset, inset, inset);
+        if (landscape) root.setOrientation(LinearLayout.HORIZONTAL);
+        page.addView(root);
         page.getViewTreeObserver().addOnGlobalLayoutListener(() -> fitTable(page));
         setContentView(page);
     }
@@ -63,12 +72,12 @@ public class MainActivity extends Activity {
     private void fitTable(ScrollView page) {
         if (tableView == null) return;
         int available = page.getHeight() - page.getPaddingTop() - page.getPaddingBottom()
-                - screen.getPaddingTop() - screen.getPaddingBottom();
-        for (int i = 0; i < screen.getChildCount(); i++) {
-            View child = screen.getChildAt(i);
+                - root.getPaddingTop() - root.getPaddingBottom();
+        for (int i = 0; i < tablePanel.getChildCount(); i++) {
+            View child = tablePanel.getChildAt(i);
             if (child != tableView) available -= child.getMeasuredHeight();
         }
-        int height = Math.max(dp(88), available);
+        int height = Math.max(dp(compact ? 48 : 88), available);
         if (height != tableView.getLayoutParams().height) {
             tableView.getLayoutParams().height = height;
             tableView.requestLayout();
@@ -89,6 +98,8 @@ public class MainActivity extends Activity {
         out.putSerializable("game", game);
         out.putBoolean("rank", rankOrder);
         out.putInt("extension", lastExtension);
+        out.putIntegerArrayList("selected", new ArrayList<>(selected));
+        out.putInt("target", target);
         super.onSaveInstanceState(out);
     }
 
@@ -108,6 +119,14 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER);
         screen.addView(bar, FILL, dp(height));
         return bar;
+    }
+
+    private void nextPanel() {
+        if (!landscape) return;
+        screen = column();
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, AUTO, 1);
+        params.setMargins(dp(3), 0, dp(3), 0);
+        root.addView(screen, params);
     }
 
     private GradientDrawable box(int color, int edge, int radius) {
@@ -157,19 +176,20 @@ public class MainActivity extends Activity {
     }
 
     private void home() {
-        TextView title = label("SONG LENG", 42, GOLD);
+        TextView title = label("SONG LENG", compact || landscape ? 32 : 42, GOLD);
         title.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        screen.addView(title, FILL, dp(76));
+        screen.addView(title, FILL, dp(compact ? 48 : 76));
         screen.addView(label("M E J A   N U S A N T A R A", 12, MINT));
-        LinearLayout fan = row(220);
+        LinearLayout fan = row(compact ? 128 : landscape ? 176 : 220);
         for (int i = 0; i < 3; i++) {
             TextView card = label(RANKS[i + 10] + "\n♥", 36, RED);
             card.setBackground(box(IVORY, GOLD, 10));
             card.setRotation((i - 1) * 15);
             card.setTranslationY(i == 1 ? -dp(15) : 0);
             card.setElevation(dp(5));
-            fan.addView(card, dp(79), dp(124));
+            fan.addView(card, dp(compact ? 60 : 79), dp(compact ? 89 : 124));
         }
+        nextPanel();
         screen.addView(label("Kamu melawan 3 komputer", 17, IVORY), FILL, dp(32));
         screen.addView(label("Tanpa internet   •   20 kartu per pemain", 14, MINT), FILL, dp(44));
         button(row(62), "Mulai bermain", true, 1, this::start);
@@ -201,13 +221,16 @@ public class MainActivity extends Activity {
         timer.removeCallbacks(bot);
         int previousScroll = tableView == null ? 0 : tableView.getScrollY();
         tableView = null;
-        screen.removeAllViews();
+        root.removeAllViews();
+        screen = root;
+        nextPanel();
+        tablePanel = screen;
         if (game == null) {
             home();
             return;
         }
-        LinearLayout top = row(50);
-        TextView logo = label("SONG LENG", 19, GOLD);
+        LinearLayout top = row(compact ? 36 : 50);
+        TextView logo = label("SONG LENG", compact || landscape ? 16 : 19, GOLD);
         logo.setTypeface(Typeface.SERIF, Typeface.BOLD);
         cell(top, logo, 2);
         button(top, "Aturan", false, 1, this::rules);
@@ -218,12 +241,12 @@ public class MainActivity extends Activity {
         }
         boolean mine = game.turn == 0;
         options = mine ? game.moves() : Collections.emptyList();
-        LinearLayout opponents = row(70);
+        LinearLayout opponents = row(compact ? 44 : 70);
         for (int p = 1; p < 4; p++) {
             LinearLayout player = column();
             boolean active = p == game.turn;
             player.setBackground(box(active ? FELT : INK, active ? GOLD : 0xff36705c, 12));
-            player.addView(label(NAMES[p] + "  •  " + game.hands.get(p).size(), 15, IVORY));
+            player.addView(label(NAMES[p] + "  •  " + game.hands.get(p).size(), compact ? 13 : 15, IVORY));
             TextView status = label(active ? "Memilih…" : game.last[p].isEmpty() ? "Siap" : game.last[p],
                     12, active ? GOLD : MINT);
             if (!active && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
@@ -240,18 +263,19 @@ public class MainActivity extends Activity {
         String heading = "PUTARAN " + game.round + (focus < 0 ? "   •   MEJA"
                 : selected.isEmpty() && target < 0 ? "   •   SAMBUNGANMU #" + (focus + 1)
                 : "   •   TUJUAN #" + (focus + 1));
-        screen.addView(label(heading, 12, MINT), FILL, dp(28));
+        screen.addView(label(heading, 12, MINT), FILL, dp(compact ? 18 : 28));
         showTable(mine, focus, previousScroll);
+        nextPanel();
         String message;
         if (!mine) message = "Giliran " + NAMES[game.turn];
         else if (options.isEmpty()) message = "Tidak ada langkah. Tekan Lewat.";
         else if (choice != null) message = choice.group == null ? "Sambung ke kelompok " + (choice.target + 1)
                 : choice.group.label();
         else message = game.guidance(values, target, options);
-        TextView feedback = label(message, 14, GOLD);
+        TextView feedback = label(message, compact ? 12 : 14, GOLD);
         if (message.matches(".*[♠♥♣♦★].*")) cardStrip(feedback);
-        screen.addView(feedback, FILL, dp(46));
-        LinearLayout controls = row(49);
+        screen.addView(feedback, FILL, dp(compact ? 36 : landscape ? 40 : 46));
+        LinearLayout controls = row(compact ? 36 : landscape ? 44 : 49);
         cell(controls, label("Kamu  •  " + game.hands.get(0).size(), 16, IVORY), 1);
         button(controls, rankOrder ? "Urut: nilai" : "Urut: jenis", false, 1, () -> {
             rankOrder = !rankOrder;
@@ -262,7 +286,7 @@ public class MainActivity extends Activity {
             render();
         });
         hand(mine);
-        LinearLayout actions = row(60);
+        LinearLayout actions = row(compact ? 46 : landscape ? 50 : 60);
         button(actions, "Petunjuk", false, 1, options.isEmpty() ? null : () -> suggest(hint(options)));
         boolean pass = mine && options.isEmpty();
         button(actions, pass ? "Lewat" : choice != null && choice.target >= 0 ? "Sambung" : "Turunkan",
@@ -312,12 +336,12 @@ public class MainActivity extends Activity {
         LinearLayout rows = column();
         scroll.addView(rows);
         tableView = scroll;
-        screen.addView(scroll, FILL, dp(88));
+        screen.addView(scroll, FILL, dp(compact ? 48 : 88));
         if (game.table.isEmpty()) {
-            TextView suits = label("♠    ♥    ♣    ♦", 24, INK);
+            TextView suits = label("♠    ♥    ♣    ♦", compact ? 16 : 24, INK);
             cardStrip(suits);
             rows.addView(suits);
-            rows.addView(label("Giliranmu membuka meja", 14, IVORY), FILL, dp(40));
+            rows.addView(label("Giliranmu membuka meja", compact ? 12 : 14, IVORY), FILL, dp(compact ? 20 : 40));
         }
         for (int i = game.table.size() - 1; i >= 0; i--) {
             int index = i;
@@ -344,7 +368,7 @@ public class MainActivity extends Activity {
                 cards.get(a) == JOKER ? 13 : cards.get(a) % 13,
                 cards.get(b) == JOKER ? 13 : cards.get(b) % 13));
         for (int start = 0; start < 21; start += 7) {
-            LinearLayout bar = row(65);
+            LinearLayout bar = row(compact ? 40 : landscape ? 56 : 65);
             for (int j = start; j < start + 7; j++) {
                 if (j >= cards.size()) {
                     cell(bar, new View(this), 1);
@@ -353,10 +377,10 @@ public class MainActivity extends Activity {
                 int index = order.get(j);
                 int c = cards.get(index);
                 boolean chosen = selected.contains(index);
-                TextView card = label(c == JOKER ? "★" : RANKS[c % 13] + "\n" + SUITS.charAt(c / 13),
-                        20, c / 13 % 2 == 1 ? RED : INK);
+                String caption = compact || c == JOKER ? face(c) : RANKS[c % 13] + "\n" + SUITS.charAt(c / 13);
+                TextView card = label(caption, compact ? 14 : landscape ? 18 : 20, c / 13 % 2 == 1 ? RED : INK);
                 card.setBackground(box(chosen ? GOLD : IVORY, chosen ? GOLD : 0xffd8cfb9, 7));
-                card.setTranslationY(chosen ? -dp(5) : 0);
+                card.setTranslationY(chosen ? -dp(compact ? 2 : 3) : 0);
                 card.setContentDescription((c == JOKER ? "Joker" : face(c)) + (chosen ? " dipilih" : ""));
                 if (mine) card.setOnClickListener(v -> {
                     if (!selected.remove((Integer) index)) selected.add(index);
@@ -383,16 +407,17 @@ public class MainActivity extends Activity {
     }
 
     private void finishScreen() {
-        screen.addView(label(game.result(), 32, GOLD), FILL, dp(90));
+        screen.addView(label(game.result(), 28, GOLD), FILL, dp(compact ? 52 : 90));
         screen.addView(label(game.passes == 4 ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
-                16, MINT), FILL, dp(48));
+                16, MINT), FILL, dp(compact ? 36 : 48));
+        nextPanel();
         for (int p = 0; p < 4; p++) {
-            LinearLayout line = row(55);
+            LinearLayout line = row(compact || landscape ? 36 : 55);
             cell(line, label(NAMES[p], 18, IVORY), 1);
             cell(line, label(game.hands.get(p).size() + " kartu", 18, GOLD), 1);
         }
-        button(row(64), "Main lagi", true, 1, this::start);
-        button(row(56), "Kembali ke awal", false, 1, () -> {
+        button(row(55), "Main lagi", true, 1, this::start);
+        button(row(50), "Kembali ke awal", false, 1, () -> {
             game = null;
             render();
         });
