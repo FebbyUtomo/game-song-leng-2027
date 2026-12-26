@@ -193,7 +193,9 @@ public class MainActivity extends Activity {
         screen.addView(label("Kamu melawan 4 komputer", 17, IVORY), FILL, dp(32));
         screen.addView(label("2 dek   •   20 kartu termasuk 1 joker per pemain", 13, MINT), FILL, dp(44));
         button(row(62), "Mulai bermain", true, 1, this::start);
-        button(row(56), "Cara bermain", false, 1, this::rules);
+        LinearLayout shortcuts = row(56);
+        button(shortcuts, "Cara bermain", false, 1, this::rules);
+        button(shortcuts, "Log hasil", false, 1, () -> ResultLog.show(this));
     }
 
     private void rules() {
@@ -410,6 +412,10 @@ public class MainActivity extends Activity {
     }
 
     private void finishScreen() {
+        int[] remaining = new int[PLAYERS];
+        for (int p = 0; p < PLAYERS; p++) remaining[p] = game.hands.get(p).size();
+        String result = ResultLog.save(this, game.matchId, false, game.result(), game.round,
+                game.passes == PLAYERS, NAMES, remaining);
         screen.addView(label(game.result(), 28, GOLD), FILL, dp(compact ? 52 : 90));
         screen.addView(label(game.passes == PLAYERS ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
                 16, MINT), FILL, dp(compact ? 36 : 48));
@@ -419,7 +425,9 @@ public class MainActivity extends Activity {
             cell(line, label(NAMES[p], 18, IVORY), 1);
             cell(line, label(game.hands.get(p).size() + " kartu", 18, GOLD), 1);
         }
-        button(row(55), "Main lagi", true, 1, this::start);
+        LinearLayout actions = row(55);
+        button(actions, "Bagikan", false, 1, () -> ResultLog.share(this, result));
+        button(actions, "Main lagi", true, 1, this::start);
         button(row(50), "Kembali ke awal", false, 1, () -> {
             game = null;
             render();

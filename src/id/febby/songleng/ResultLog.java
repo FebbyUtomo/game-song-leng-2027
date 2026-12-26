@@ -1,0 +1,79 @@
+package id.febby.songleng;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.widget.Toast;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+final class ResultLog {
+    private static SharedPreferences storage(Context context) {
+        return context.getSharedPreferences("results", Context.MODE_PRIVATE);
+    }
+
+    static String save(Context context, String matchId, boolean online, String outcome,
+                       int round, boolean allPassed, String[] names, int[] remaining) {
+        SharedPreferences log = storage(context);
+        String key = (online ? "online:" : "offline:") + matchId;
+        String previous = log.getString(key, null);
+        if (previous != null) return previous;
+
+        String date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date());
+        StringBuilder text = new StringBuilder(date).append(online ? " • Daring" : " • Luring")
+                .append('\n').append(outcome)
+                .append("\nPutaran ").append(round)
+                .append(allPassed ? " • Semua lewat" : " • Kartu habis")
+                .append("\n\nSisa kartu:");
+        for (int i = 0; i < names.length; i++) {
+            text.append('\n').append(names[i]).append(": ").append(remaining[i]);
+        }
+        String result = text.toString();
+        log.edit().putString(key, result).apply();
+        return result;
+    }
+
+    static void show(Activity activity) {
+        List<String> results = new ArrayList<>();
+        for (Object value : storage(activity).getAll().values()) results.add((String) value);
+        Collections.sort(results, Collections.reverseOrder());
+        AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
+                .setTitle("Log hasil").setNegativeButton("Tutup", null);
+        if (results.isEmpty()) {
+            dialog.setMessage("Belum ada permainan yang selesai.");
+        } else {
+            String[] labels = new String[results.size()];
+            for (int i = 0; i < labels.length; i++) {
+                String result = results.get(i);
+                String[] lines = result.split("\n", 3);
+                labels[i] = lines[0] + "\n" + lines[1];
+            }
+            dialog.setItems(labels, (d, i) -> {
+                String result = results.get(i);
+                new AlertDialog.Builder(activity).setTitle("Hasil permainan").setMessage(result)
+                        .setNegativeButton("Kembali", (detail, which) -> show(activity))
+                        .setPositiveButton("Bagikan", (detail, which) -> share(activity, result))
+                        .show();
+            });
+        }
+        dialog.show();
+    }
+
+    static void share(Activity activity, String result) {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "SONG LENG\n" + result);
+        try {
+            activity.startActivity(Intent.createChooser(send, "Bagikan hasil"));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(activity, "Tidak ada aplikasi untuk berbagi.", Toast.LENGTH_SHORT).show();
+        }
+    }
+}

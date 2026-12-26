@@ -14,6 +14,12 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah:
 - Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan tiga atau empat kartu senilai berbeda lambang, atau sambungkan satu kartu biasa ke kelompok di meja. Pilih baris yang dituju bila ada beberapa kemungkinan. Tanpa ambil atau buang.
 - Lewat hanya jika tidak ada langkah. Yang habis duluan menang. Setelah lima kali lewat berturut-turut, yang paling sedikit sisanya menang; jika sama, seri.
 
+## Log hasil dan berbagi
+
+Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat ini. Pilih entri untuk melihat waktu, pemenang atau seri, putaran, dan sisa kartu kelima pemain. Permainan yang ditinggalkan sebelum selesai tidak dicatat.
+
+Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan penerima. Teks berisi nama pemain dan hasil, bukan isi kartu. Tidak ada publikasi otomatis.
+
 ## Membuat APK uji
 
 Gunakan JDK 17, zip, Android SDK Platform 35 dan Build Tools 35.0.0. Atur ANDROID_HOME jika SDK bukan di ~/android. Tidak perlu Gradle atau pustaka eksternal.

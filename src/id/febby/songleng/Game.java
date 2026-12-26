@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 
 final class Game implements Serializable {
     static final int JOKER = 52;
@@ -17,6 +18,7 @@ final class Game implements Serializable {
     static final String[] RANKS = {"A","2","3","4","5","6","7","8","9","10","J","Q","K"};
     static final String SUITS = "♠♥♣♦";
 
+    final String matchId = UUID.randomUUID().toString();
     final List<List<Integer>> hands = new ArrayList<>();
     final List<Group> table = new ArrayList<>();
     final boolean[] opened = new boolean[PLAYERS];
