@@ -37,6 +37,9 @@ public class GameTest {
         }
         check(spare.hands.get(0).equals(Collections.singletonList(5)));
         check(spare.table.get(0).wildFace == 5);
+        Set<Integer> placements = new HashSet<>();
+        for (Move move : deal(4, 5, JOKER).moves()) placements.add(move.group.wildFace);
+        check(placements.equals(new HashSet<>(Arrays.asList(3, 6))));
         check(deal(0, JOKER, JOKER).moves().isEmpty());
         Group g = new Group(Arrays.asList(9,10,11), true, -1);
         check(g.accepts(8) && g.accepts(12) && !g.accepts(13) && !g.accepts(JOKER));

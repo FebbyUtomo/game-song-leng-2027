@@ -231,12 +231,34 @@ public class MainActivity extends Activity {
         button(actions, "Petunjuk", false, 1, options.isEmpty() ? null : () -> suggest(hint(options)));
         boolean pass = mine && options.isEmpty();
         button(actions, pass ? "Lewat" : choice != null && choice.target >= 0 ? "Sambung" : "Turunkan",
-                true, 1.6f, !pass && choice == null ? null : () -> {
-                    game.play(choice);
-                    clear();
-                    render();
-                });
+                true, 1.6f, !pass && choice == null ? null : () -> confirmMove(choice));
         if (!mine) timer.postDelayed(bot, 650);
+    }
+
+    private void confirmMove(Move choice) {
+        if (choice != null && choice.cards.contains(JOKER)) {
+            List<Move> placements = new ArrayList<>();
+            List<String> labels = new ArrayList<>();
+            for (Move move : options) {
+                if (move.cards.equals(choice.cards)) {
+                    placements.add(move);
+                    labels.add(move.group.label());
+                }
+            }
+            if (placements.size() > 1) {
+                new AlertDialog.Builder(this).setTitle("Pilih posisi joker")
+                        .setItems(labels.toArray(new String[0]), (d, i) -> play(placements.get(i)))
+                        .setNegativeButton("Batal", null).show();
+                return;
+            }
+        }
+        play(choice);
+    }
+
+    private void play(Move choice) {
+        game.play(choice);
+        clear();
+        render();
     }
 
     private void showTable(boolean mine) {
