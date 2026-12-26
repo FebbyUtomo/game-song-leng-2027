@@ -1,0 +1,176 @@
+package id.febby.songleng;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.*;
+import java.net.InetSocketAddress;
+import java.security.SecureRandom;
+import java.util.*;
+import java.util.concurrent.*;
+import static id.febby.songleng.RoomApi.*;
+
+public final class RoomServer {
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private final Map<String, Room> rooms = new HashMap<>();
+    private final HttpServer server;
+    private final ExecutorService workers = new ThreadPoolExecutor(4, 8, 30, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(128), new ThreadPoolExecutor.CallerRunsPolicy());
+
+    public static void main(String[] args) throws IOException {
+        int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
+        new RoomServer(new InetSocketAddress(port)).start();
+    }
+
+    RoomServer(InetSocketAddress address) throws IOException {
+        server = HttpServer.create(address, 64);
+        server.createContext(PATH, this::handle);
+        server.setExecutor(workers);
+    }
+
+    int start() {
+        server.start();
+        return server.getAddress().getPort();
+    }
+
+    void stop() {
+        server.stop(0);
+        workers.shutdownNow();
+    }
+
+    private void handle(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            if (!"POST".equals(exchange.getRequestMethod()) ||
+                    !"application/octet-stream".equals(exchange.getRequestHeaders().getFirst("Content-Type"))) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            byte[] body = exchange.getRequestBody().readNBytes(513);
+            if (body.length > 512) {
+                exchange.sendResponseHeaders(413, -1);
+                return;
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            out.writeByte(VERSION);
+            try {
+                DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
+                if (in.readUnsignedByte() != VERSION) throw new Rejected("Versi aplikasi berbeda.");
+                request(in.readUnsignedByte(), in.readUTF(), in.readUTF(), in.readUTF(),
+                        in.readInt(), in.readInt(), out, System.nanoTime() / 1_000_000L);
+            } catch (Rejected e) {
+                out.writeUTF(e.getMessage());
+            } catch (EOFException | UTFDataFormatException e) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+            exchange.sendResponseHeaders(200, bytes.size());
+            bytes.writeTo(exchange.getResponseBody());
+        }
+    }
+
+    private static String randomId(int length) {
+        StringBuilder id = new StringBuilder();
+        for (int i = 0; i < length; i++) id.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
+        return id.toString();
+    }
+
+    synchronized void request(int action, String code, String token, String input, int revision,
+                              int move, DataOutputStream out, long now) throws IOException {
+        rooms.values().removeIf(room -> room.expired(now));
+        if (action == CREATE) {
+            if (rooms.size() >= 500) throw new Rejected("Server penuh. Coba lagi nanti.");
+            do { code = randomId(8); } while (rooms.containsKey(code));
+            rooms.put(code, new Room(name(input), now));
+        }
+        Room room = rooms.get(code);
+        if (room == null) throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
+        int seat;
+        if (action == CREATE) seat = 0;
+        else if (action == JOIN) seat = room.join(name(input), now);
+        else {
+            seat = Arrays.asList(room.tokens).indexOf(token);
+            if (seat < 0) throw new Rejected("Sesi berakhir.");
+            room.seen[seat] = now;
+            if (action == LEAVE) {
+                if (room.game == null || !room.game.over) {
+                    if (seat == 0 || room.game != null) rooms.remove(code);
+                    else room.remove(seat);
+                }
+            } else if (action == START) {
+                if (seat != 0 || room.game != null || Arrays.asList(room.tokens).contains(null))
+                    throw new Rejected("Hanya pembuat ruang dapat memulai saat lima pemain siap.");
+                for (long last : room.seen)
+                    if (now - last > 10000) throw new Rejected("Tunggu semua pemain terhubung.");
+                room.game = new Game(RANDOM, room.names);
+                room.revision++;
+            } else if (action == PLAY) {
+                if (room.revision != revision || room.game == null || room.game.over ||
+                        room.game.turn != seat) throw new Rejected("Giliran telah berubah.");
+                List<Game.Move> options = room.game.moves();
+                if (options.isEmpty() ? move != -1 : move < 0 || move >= options.size())
+                    throw new Rejected("Langkah tidak sah.");
+                room.game.play(move == -1 ? null : options.get(move));
+                room.revision++;
+                if (room.game.over) room.finishedAt = now;
+            } else if (action != POLL) throw new Rejected("Perintah tidak dikenal.");
+        }
+        out.writeUTF("");
+        if (action == LEAVE || (action == POLL && revision == room.revision)) {
+            out.writeBoolean(false);
+            return;
+        }
+        out.writeBoolean(true);
+        out.writeUTF(code);
+        out.writeUTF(room.tokens[seat]);
+        out.writeByte(seat);
+        out.writeInt(room.revision);
+        for (String player : room.names) out.writeUTF(player == null ? "" : player);
+        out.writeBoolean(room.game != null);
+        if (room.game != null) writeGame(out, room.game, seat);
+    }
+
+    private static final class Room {
+        final String[] names = new String[SEATS], tokens = new String[SEATS];
+        final long[] seen = new long[SEATS];
+        int revision = 1;
+        long finishedAt;
+        Game game;
+
+        Room(String host, long now) {
+            names[0] = host;
+            tokens[0] = randomId(32);
+            seen[0] = now;
+        }
+
+        int join(String player, long now) throws Rejected {
+            int seat = Arrays.asList(tokens).indexOf(null);
+            if (game != null || seat < 0) throw new Rejected("Ruang penuh atau sudah bermain.");
+            for (String other : names)
+                if (player.equalsIgnoreCase(other)) throw new Rejected("Nama sudah dipakai di ruang ini.");
+            names[seat] = player;
+            tokens[seat] = randomId(32);
+            seen[seat] = now;
+            revision++;
+            return seat;
+        }
+
+        void remove(int seat) {
+            tokens[seat] = names[seat] = null;
+            revision++;
+        }
+
+        boolean expired(long now) {
+            if (game != null && game.over) return now - finishedAt > 120000;
+            for (int i = 0; i < SEATS; i++) {
+                if (tokens[i] != null && now - seen[i] > 120000) {
+                    if (i == 0 || game != null) return true;
+                    remove(i);
+                }
+            }
+            return false;
+        }
+    }
+}

@@ -18,7 +18,7 @@ final class Game implements Serializable {
     static final String[] RANKS = {"A","2","3","4","5","6","7","8","9","10","J","Q","K"};
     static final String SUITS = "♠♥♣♦";
 
-    final String matchId = UUID.randomUUID().toString();
+    final String matchId;
     final List<List<Integer>> hands = new ArrayList<>();
     private final String[] names;
     final List<Group> table = new ArrayList<>();
@@ -45,7 +45,8 @@ final class Game implements Serializable {
         return names[player];
     }
 
-    Game(Random random, String[] players) {
+    Game(String[] players, String matchId) {
+        this.matchId = matchId;
         if (players.length != PLAYERS) throw new IllegalArgumentException("Diperlukan lima nama.");
         names = players.clone();
         for (int i = 0; i < PLAYERS; i++) {
@@ -54,6 +55,10 @@ final class Game implements Serializable {
             names[i] = names[i].trim();
         }
         Arrays.fill(last, "");
+    }
+
+    Game(Random random, String[] players) {
+        this(players, UUID.randomUUID().toString());
         List<Integer> deck = new ArrayList<>();
         List<Integer> jokers = new ArrayList<>();
         for (int pack = 0; pack < 2; pack++) {

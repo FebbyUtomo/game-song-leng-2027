@@ -2,6 +2,7 @@ package id.febby.songleng;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -15,6 +16,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,6 +32,7 @@ public class MainActivity extends Activity {
     private final Handler timer = new Handler();
     private final ArrayList<Integer> selected = new ArrayList<>();
     private Game game;
+    private RoomSession room;
     private EditText[] nameFields;
     private LinearLayout root, screen, tablePanel;
     private boolean landscape, compact;
@@ -45,8 +48,11 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        room = (RoomSession) getLastNonConfigurationInstance();
         if (state != null) {
             game = (Game) state.getSerializable("game");
+            if (room == null && state.containsKey("room"))
+                room = new RoomSession(state.getString("server"), (RoomApi.State) state.getSerializable("room"));
             rankOrder = state.getBoolean("rank");
             lastExtension = state.getInt("extension", -1);
             selected.addAll(state.getIntegerArrayList("selected"));
@@ -91,16 +97,37 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        render();
+        if (room != null) room.attach(this::roomChanged);
+        else render();
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        return room;
     }
 
     @Override protected void onPause() {
+        if (room != null) room.attach(null);
         timer.removeCallbacks(bot);
         super.onPause();
     }
 
+    @Override protected void onDestroy() {
+        if (room != null && !isChangingConfigurations()) room.close();
+        super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        if (room == null) super.onBackPressed();
+        else if (game != null && game.over) exitRoom();
+        else menu();
+    }
+
     @Override protected void onSaveInstanceState(Bundle out) {
-        out.putSerializable("game", game);
+        if (room == null) out.putSerializable("game", game);
+        else if (room.state != null) {
+            out.putSerializable("room", room.state);
+            out.putString("server", room.server);
+        }
         out.putBoolean("rank", rankOrder);
         out.putInt("extension", lastExtension);
         out.putIntegerArrayList("selected", new ArrayList<>(selected));
@@ -261,12 +288,137 @@ public class MainActivity extends Activity {
             fan.addView(card, dp(compact ? 60 : 79), dp(compact ? 89 : 124));
         }
         nextPanel();
-        screen.addView(label("Kamu melawan 4 komputer", 17, IVORY), FILL, dp(32));
+        screen.addView(label("Pilih meja bermain", 17, IVORY), FILL, dp(32));
         screen.addView(label("2 dek   •   20 kartu termasuk 1 joker per pemain", 13, MINT), FILL, dp(44));
-        button(row(62), "Mulai bermain", true, 1, this::start);
+        button(row(56), "Main online • 5 pemain", true, 1, this::online);
+        button(row(52), "Main luring • 4 komputer", false, 1, this::start);
         LinearLayout shortcuts = row(56);
         button(shortcuts, "Cara bermain", false, 1, this::rules);
         button(shortcuts, "Log hasil", false, 1, () -> ResultLog.show(this));
+    }
+
+    private EditText field(LinearLayout form, String hint, String value, int length) {
+        EditText field = new EditText(this);
+        field.setSingleLine();
+        field.setHint(hint);
+        field.setContentDescription(hint);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(length)});
+        field.setText(value);
+        form.addView(field, FILL, AUTO);
+        return field;
+    }
+
+    private void online() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout form = column();
+        form.setPadding(dp(20), dp(10), dp(20), dp(10));
+        scroll.addView(form);
+        form.addView(label("Gunakan server yang sama dengan temanmu.", 14, MINT));
+        EditText server = field(form, "https://alamat-server",
+                getPreferences(MODE_PRIVATE).getString("server", ""), 200);
+        server.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        EditText name = field(form, "Nama kamu (wajib)",
+                getPreferences(MODE_PRIVATE).getString("onlineName", ""), 14);
+        form.addView(label("Nama terkunci setelah masuk.", 13, GOLD));
+        EditText code = field(form, "Kode 8 karakter untuk bergabung", "", 8);
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Ruang online")
+                .setView(scroll).setNegativeButton("Batal", null)
+                .setNeutralButton("Buat ruang", null).setPositiveButton("Gabung", null).create();
+        dialog.show();
+        for (int id : new int[]{AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE}) {
+            dialog.getButton(id).setOnClickListener(v -> {
+                String url = server.getText().toString().trim().replaceAll("/+$", "");
+                android.net.Uri uri = android.net.Uri.parse(url);
+                if (!url.startsWith("https://") || TextUtils.isEmpty(uri.getHost()) ||
+                        uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
+                    server.setError("Isi alamat server HTTPS yang tepercaya.");
+                    server.requestFocus();
+                    return;
+                }
+                String player;
+                try { player = RoomApi.name(name.getText().toString()); }
+                catch (RoomApi.Rejected e) {
+                    name.setError(e.getMessage());
+                    name.requestFocus();
+                    return;
+                }
+                boolean join = id == AlertDialog.BUTTON_POSITIVE;
+                String invite = code.getText().toString().trim();
+                if (join && !invite.matches("[a-zA-Z2-9]{8}")) {
+                    code.setError("Masukkan 8 karakter kode ruang.");
+                    code.requestFocus();
+                    return;
+                }
+                dialog.dismiss();
+                getPreferences(MODE_PRIVATE).edit().putString("server", url)
+                        .putString("onlineName", player).apply();
+                room = new RoomSession(url, null);
+                room.attach(this::roomChanged);
+                room.send(join ? RoomApi.JOIN : RoomApi.CREATE, invite, player, -1);
+            });
+        }
+    }
+
+    private void roomChanged(String message) {
+        if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        if (room.closed) {
+            exitRoom();
+            return;
+        }
+        Game next = room.state == null ? null : room.state.game;
+        if (next != game) {
+            clear();
+            if (game == null) lastExtension = -1;
+            game = next;
+        }
+        render();
+    }
+
+    private void exitRoom() {
+        if (room != null) {
+            room.attach(null);
+            room.close();
+            room = null;
+        }
+        game = null;
+        clear();
+        render();
+    }
+
+    private int me() {
+        return room == null ? 0 : room.state.seat;
+    }
+
+    private void lobby() {
+        RoomApi.State state = room.state;
+        if (state == null) {
+            screen.addView(label("Menghubungkan…", 18, GOLD));
+            button(row(50), "Batal", false, 1, this::exitRoom);
+            return;
+        }
+        screen.addView(label("KODE RUANG", 14, MINT));
+        screen.addView(label(state.code, 32, GOLD), FILL, dp(58));
+        button(row(50), "Bagikan undangan", false, 1, () -> {
+            Intent invite = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "SONG LENG • Main online\nServer: " + room.server
+                            + "\nKode: " + state.code + "\nIsi nama dan kode, lalu pilih Gabung.");
+            startActivity(Intent.createChooser(invite, "Undang teman"));
+        });
+        nextPanel();
+        screen.addView(label("PEMAIN   " + state.count() + " / " + PLAYERS, 15, MINT), FILL, dp(40));
+        for (int i = 0; i < PLAYERS; i++) {
+            String title = state.names[i].isEmpty() ? "Menunggu…" : state.names[i];
+            if (i == 0) title += " • Pembuat";
+            if (i == me()) title += " • Kamu";
+            cell(row(38), label(title, 15, i == me() ? GOLD : IVORY), 1);
+        }
+        if (room.offline) screen.addView(label("Menyambungkan kembali…", 14, GOLD));
+        if (me() == 0) button(row(55), "Mulai permainan", true, 1,
+                state.count() < PLAYERS || room.sending || room.offline ? null :
+                        () -> room.send(RoomApi.START, "", "", -1));
+        else screen.addView(label("Menunggu pembuat memulai.", 14, MINT));
+        button(row(50), "Keluar", false, 1, this::menu);
     }
 
     private void rules() {
@@ -282,13 +434,11 @@ public class MainActivity extends Activity {
 
     private void menu() {
         new AlertDialog.Builder(this).setTitle("Kembali ke awal?")
-            .setMessage("Permainan ini akan berakhir.")
+            .setMessage(room == null ? "Permainan ini akan berakhir." :
+                    game == null && room.state != null && me() != 0 ? "Kursimu akan dikosongkan." :
+                    "Ruang akan ditutup untuk semua pemain.")
             .setNegativeButton("Lanjut bermain", null)
-            .setPositiveButton("Keluar", (d, i) -> {
-                game = null;
-                clear();
-                render();
-            }).show();
+            .setPositiveButton("Keluar", (d, i) -> exitRoom()).show();
     }
 
     private void render() {
@@ -300,7 +450,8 @@ public class MainActivity extends Activity {
         nextPanel();
         tablePanel = screen;
         if (game == null) {
-            home();
+            if (room == null) home();
+            else lobby();
             return;
         }
         LinearLayout top = row(compact ? 36 : 50);
@@ -313,10 +464,11 @@ public class MainActivity extends Activity {
             finishScreen();
             return;
         }
-        boolean mine = game.turn == 0;
+        boolean mine = game.turn == me() && (room == null || (!room.sending && !room.offline));
         options = mine ? game.moves() : Collections.emptyList();
         LinearLayout opponents = row(compact ? 44 : 70);
-        for (int p = 1; p < PLAYERS; p++) {
+        for (int p = 0; p < PLAYERS; p++) {
+            if (p == me()) continue;
             LinearLayout player = column();
             boolean active = p == game.turn;
             player.setBackground(box(active ? FELT : INK, active ? GOLD : 0xff36705c, 12));
@@ -329,7 +481,7 @@ public class MainActivity extends Activity {
             cell(opponents, player, 1);
         }
         List<Integer> values = new ArrayList<>();
-        for (int index : selected) values.add(game.hands.get(0).get(index));
+        for (int index : selected) values.add(game.hands.get(me()).get(index));
         Collections.sort(values);
         Move choice = match(values);
         int focus = choice != null ? choice.target : target;
@@ -341,7 +493,9 @@ public class MainActivity extends Activity {
         showTable(mine, focus, previousScroll);
         nextPanel();
         String message;
-        if (!mine) message = "Giliran " + game.name(game.turn);
+        if (room != null && room.offline) message = "Menyambungkan kembali…";
+        else if (room != null && room.sending) message = "Mengirim…";
+        else if (!mine) message = "Giliran " + game.name(game.turn);
         else if (options.isEmpty()) message = "Tidak ada langkah. Tekan Lewat.";
         else if (choice != null) message = choice.group == null ? "Sambung ke kelompok " + (choice.target + 1)
                 : choice.group.label();
@@ -350,7 +504,7 @@ public class MainActivity extends Activity {
         if (message.matches(".*[♠♥♣♦★].*")) cardStrip(feedback);
         screen.addView(feedback, FILL, dp(compact ? 36 : landscape ? 40 : 46));
         LinearLayout controls = row(compact ? 36 : landscape ? 44 : 49);
-        cell(controls, playerLabel(0, 16), 1);
+        cell(controls, playerLabel(me(), 16), 1);
         button(controls, rankOrder ? "Urut: nilai" : "Urut: jenis", false, 1, () -> {
             rankOrder = !rankOrder;
             render();
@@ -365,7 +519,7 @@ public class MainActivity extends Activity {
         boolean pass = mine && options.isEmpty();
         button(actions, pass ? "Lewat" : choice != null && choice.target >= 0 ? "Sambung" : "Turunkan",
                 true, 1.6f, !pass && choice == null ? null : () -> confirmMove(choice));
-        if (!mine) timer.postDelayed(bot, 650);
+        if (!mine && room == null) timer.postDelayed(bot, 650);
     }
 
     private void confirmMove(Move choice) {
@@ -379,8 +533,11 @@ public class MainActivity extends Activity {
                 }
             }
             if (placements.size() > 1) {
+                Game current = game;
                 new AlertDialog.Builder(this).setTitle("Pilih posisi joker")
-                        .setItems(labels.toArray(new String[0]), (d, i) -> play(placements.get(i)))
+                        .setItems(labels.toArray(new String[0]), (d, i) -> {
+                            if (current == game) play(placements.get(i));
+                        })
                         .setNegativeButton("Batal", null).show();
                 return;
             }
@@ -389,6 +546,13 @@ public class MainActivity extends Activity {
     }
 
     private void play(Move choice) {
+        if (room != null) {
+            int move = options.indexOf(choice);
+            if (choice != null && move < 0) return;
+            lastExtension = choice == null ? -1 : choice.target;
+            room.send(RoomApi.PLAY, "", "", move);
+            return;
+        }
         lastExtension = choice == null ? -1 : choice.target;
         if (choice != null && choice.group != null) tableView.scrollTo(0, 0);
         game.play(choice);
@@ -415,7 +579,7 @@ public class MainActivity extends Activity {
             TextView suits = label("♠    ♥    ♣    ♦", compact ? 16 : 24, INK);
             cardStrip(suits);
             rows.addView(suits);
-            rows.addView(label("Giliranmu membuka meja", compact ? 12 : 14, IVORY), FILL, dp(compact ? 20 : 40));
+            rows.addView(label(mine ? "Giliranmu membuka meja" : "Menunggu pembuka", compact ? 12 : 14, IVORY), FILL, dp(compact ? 20 : 40));
         }
         for (int i = game.table.size() - 1; i >= 0; i--) {
             int index = i;
@@ -424,7 +588,7 @@ public class MainActivity extends Activity {
             line.setPadding(dp(6), dp(6), dp(6), dp(6));
             line.setMinHeight(dp(46));
             line.setBackground(box(i == focus ? GOLD : IVORY, INK, 10));
-            if (mine && game.opened[0]) line.setOnClickListener(v -> {
+            if (mine && game.opened[me()]) line.setOnClickListener(v -> {
                 target = target == index ? -1 : index;
                 render();
             });
@@ -435,7 +599,7 @@ public class MainActivity extends Activity {
     }
 
     private void hand(boolean mine) {
-        List<Integer> cards = game.hands.get(0);
+        List<Integer> cards = game.hands.get(me());
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < cards.size(); i++) order.add(i);
         if (rankOrder) Collections.sort(order, (a,b) -> Integer.compare(
@@ -478,7 +642,7 @@ public class MainActivity extends Activity {
     private void suggest(Move move) {
         clear();
         target = move.target;
-        for (int card : move.cards) selected.add(game.hands.get(0).indexOf(card));
+        for (int card : move.cards) selected.add(game.hands.get(me()).indexOf(card));
         render();
     }
 
@@ -489,7 +653,7 @@ public class MainActivity extends Activity {
             names[p] = game.name(p);
             remaining[p] = game.hands.get(p).size();
         }
-        String result = ResultLog.save(this, game.matchId, false, game.result(), game.round,
+        String result = ResultLog.save(this, game.matchId, room != null, game.result(), game.round,
                 game.passes == PLAYERS, names, remaining);
         screen.addView(label(game.result(), 28, GOLD), FILL, dp(compact ? 52 : 90));
         screen.addView(label(game.passes == PLAYERS ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
@@ -502,10 +666,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout actions = row(55);
         button(actions, "Bagikan", false, 1, () -> ResultLog.share(this, result));
-        button(actions, "Main lagi", true, 1, this::start);
-        button(row(50), "Kembali ke awal", false, 1, () -> {
-            game = null;
-            render();
-        });
+        if (room == null) button(actions, "Main lagi", true, 1, this::start);
+        button(row(50), "Kembali ke awal", false, 1, this::exitRoom);
     }
 }

@@ -1,10 +1,38 @@
 # SONG LENG
 
-Permainan kartu Android berbahasa Indonesia untuk satu pemain melawan Ayu, Bima, Citra, dan Dian. Tanpa akun, iklan, izin internet, atau pembelian. Android 6.0 (API 23) atau lebih baru.
+Permainan kartu Android berbahasa Indonesia untuk lima pemain online atau satu pemain melawan empat komputer. Android 6.0 (API 23) atau lebih baru. Izin internet hanya digunakan untuk mode online.
 
 ## Bermain
 
-Pilih **Mulai bermain** dan isi nama. Nama keempat komputer sudah terisi dan boleh diganti. Kelima nama harus berbeda, disimpan di perangkat, dan terkunci selama permainan. Pilih **Main lagi** untuk menyesuaikannya sebelum pertandingan berikutnya.
+Pilih **Main luring** dan isi nama. Nama keempat komputer sudah terisi dan boleh diganti. Kelima nama harus berbeda, disimpan di perangkat, dan terkunci selama permainan. Pilih **Main lagi** untuk menyesuaikannya sebelum pertandingan berikutnya.
+
+## Ruang online
+
+APK tidak menyertakan layanan publik. Setelah server di bawah dihosting:
+
+1. Pilih **Main online**, masukkan alamat HTTPS server tepercaya dan nama, lalu **Buat ruang**. Aplikasi mengingat alamat dan nama terakhir di perangkat.
+2. **Bagikan undangan** ke empat teman. Masing-masing memasukkan alamat server yang sama, nama berbeda dan kode delapan karakter, lalu **Gabung**. Jangan bagikan kode di tempat umum.
+3. Setelah lima orang terhubung termasuk pembuat, pembuat memilih **Mulai permainan**. Nama terkunci sejak masuk. Server membagikan kartu dan memeriksa giliran; pemain lain hanya melihat jumlah kartu lawan.
+
+Tetap buka aplikasi selama bermain. Koneksi yang putus sementara dicoba lagi. Setelah dua menit tanpa kabar, kursi tamu di lobi dikosongkan. Jika pembuat lobi atau siapa pun yang sudah bermain keluar atau terputus lebih dari dua menit, ruang ditutup. Setelah permainan selesai, setiap perangkat harus menerima hasil dalam dua menit agar tercatat di log lokal.
+
+### Menjalankan server
+
+Gunakan satu layanan web Docker dari akar repositori, dengan HTTPS di depan port HTTP internal (`PORT`, bawaan 8080). Satu instans saja, tanpa database: ruang disimpan di memori dan hilang saat server dimulai ulang. Jangan buka port HTTP langsung ke internet. Untuk penggunaan publik, batasi permintaan di proksi dan jangan catat isi permintaan atau respons. Server menerima nama, menyimpan sesi dan kartu selama permainan; jangan gunakan nama sensitif.
+
+Uji lokal dengan JDK 17 dan Docker tanpa membuka layanan publik:
+
+```sh
+docker build -t song-room .
+docker run --rm -d --name song-room-test -p 127.0.0.1:18137:8080 song-room
+javac -encoding UTF-8 -d build/server src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/RoomServer.java tests/RoomTest.java
+java -cp build/server id.febby.songleng.RoomTest http://127.0.0.1:18137
+docker stop song-room-test
+```
+
+Tanpa Docker, kompilasi seperti di atas dan jalankan RoomTest tanpa argumen untuk membuat server sementara di loopback. APK hanya menerima HTTPS.
+
+## Aturan
 
 Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
 
