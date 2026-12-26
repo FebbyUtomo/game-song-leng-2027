@@ -69,7 +69,9 @@ public class MainActivity extends Activity {
         });
         Configuration config = getResources().getConfiguration();
         landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE;
-        compact = config.screenHeightDp < (landscape ? 330 : 610);
+        // Android 15 includes the system bars in screenHeightDp.
+        int systemBars = android.os.Build.VERSION.SDK_INT >= 35 ? 72 : 0;
+        compact = config.screenHeightDp - systemBars < (landscape ? 330 : 610);
         root = column();
         int inset = dp(compact ? 3 : landscape ? 5 : 10);
         root.setPadding(inset, inset, inset, inset);
