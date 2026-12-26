@@ -70,7 +70,11 @@ final class RoomSession {
     }
 
     private void receive(int action, State update, String error, boolean disconnected) {
-        if (closed) return;
+        if (closed) {
+            // A canceled join can still succeed after the lobby has been dismissed.
+            if (action == JOIN || action == CREATE) leave(update);
+            return;
+        }
         if (action == POLL) polling = false;
         else sending = false;
         boolean changed = action != POLL || update != null || offline != disconnected;
@@ -91,7 +95,10 @@ final class RoomSession {
         if (closed) return;
         closed = true;
         main.removeCallbacks(poll);
-        State current = state;
+        if (state != null || !sending) leave(state);
+    }
+
+    private void leave(State current) {
         if (current != null && (current.game == null || !current.game.over)) {
             network.execute(() -> {
                 try { call(server, LEAVE, current.code, current.token, "", current.revision, -1); }
