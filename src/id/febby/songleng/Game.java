@@ -70,12 +70,16 @@ final class Game implements Serializable {
             return card % 13 == low - 1 || (next <= 13 && card % 13 == next % 13);
         }
 
-        String extensionGuide() {
+        String extensionGuide(List<Integer> hand) {
             List<String> ends = new ArrayList<>();
+            boolean full = true;
             for (int c = 0; c < JOKER; c++) {
-                if (accepts(c)) ends.add(face(c));
+                if (!accepts(c)) continue;
+                full = false;
+                if (hand.contains(c)) ends.add(face(c));
             }
-            if (ends.isEmpty()) return "Kelompok penuh. Pilih kelompok lain.";
+            if (full) return "Kelompok penuh. Pilih kelompok lain.";
+            if (ends.isEmpty()) return "Tak ada kartu di tanganmu yang bisa menyambung.";
             return "Sambung dengan " + ends.get(0) + (ends.size() == 2 ? " atau " + ends.get(1) : "") + ".";
         }
     }
@@ -165,7 +169,7 @@ final class Game implements Serializable {
     String guidance(List<Integer> cards, int target, List<Move> options) {
         if (target >= 0) {
             if (cards.size() > 1) return "Sambung hanya satu kartu. Batalkan pilihan lainnya.";
-            return "No. " + (target + 1) + " · " + table.get(target).extensionGuide();
+            return "No. " + (target + 1) + " · " + table.get(target).extensionGuide(hands.get(turn));
         }
         if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau sambung satu kartu."
                 : "Buka dengan 3+ kartu berurutan satu lambang.";

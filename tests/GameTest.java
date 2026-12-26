@@ -57,6 +57,8 @@ public class GameTest {
         check(game.guidance(Arrays.asList(JOKER, JOKER), -1, game.moves()).contains("satu joker"));
         game.opened[0] = true;
         game.table.add(new Group(Arrays.asList(11, 12, 0), true, -1));
+        check(game.guidance(Arrays.asList(3), 0, game.moves()).contains("Tak ada kartu"));
+        game.hands.get(0).add(10);
         check(game.guidance(Arrays.asList(3), 0, game.moves()).equals("No. 1 · Sambung dengan J♠."));
         game.table.add(new Group(Arrays.asList(2, 15, 28, 41), false, -1));
         check(game.guidance(Arrays.asList(3), 1, game.moves()).contains("penuh"));
