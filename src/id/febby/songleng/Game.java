@@ -66,8 +66,8 @@ final class Game implements Serializable {
             if (!run) return first % 13 == card % 13;
             if (first / 13 != card / 13 || faces.size() == 13) return false;
             int low = first % 13;
-            return (card % 13 == low - 1 && low + faces.size() <= 13)
-                    || card % 13 == (low + faces.size()) % 13;
+            int next = low + faces.size();
+            return card % 13 == low - 1 || (next <= 13 && card % 13 == next % 13);
         }
     }
 
