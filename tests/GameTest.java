@@ -28,6 +28,15 @@ public class GameTest {
         check(deal(11, 12, 13).moves().isEmpty());
         check(deal(0, 1, 1).moves().isEmpty());
         check(deal(0, 2, JOKER).moves().get(0).group.wildFace == 1);
+        Game spare = deal(4, 5, 6, JOKER);
+        for (Move move : spare.moves()) {
+            if (move.cards.equals(Arrays.asList(4, 6, JOKER))) {
+                spare.play(move);
+                break;
+            }
+        }
+        check(spare.hands.get(0).equals(Collections.singletonList(5)));
+        check(spare.table.get(0).wildFace == 5);
         check(deal(0, JOKER, JOKER).moves().isEmpty());
         Group g = new Group(Arrays.asList(9,10,11), true, -1);
         check(g.accepts(8) && g.accepts(12) && !g.accepts(13) && !g.accepts(JOKER));

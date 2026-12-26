@@ -103,7 +103,12 @@ final class Game implements Serializable {
                         wild = card;
                     }
                     run.add(card);
-                    if (run.size() >= 3) moves.add(new Move(new Group(run, true, wild)));
+                    if (run.size() < 3) continue;
+                    moves.add(new Move(new Group(run, true, wild)));
+                    if (wild == -1 && hand.contains(JOKER)) {
+                        for (int replacement : run)
+                            moves.add(new Move(new Group(run, true, replacement)));
+                    }
                 }
             }
         }
