@@ -66,14 +66,22 @@ public class GameTest {
 
     private static void simulate(Random random) {
         Game game = new Game(random);
-        int[] counts = new int[53];
+        check(game.hands.size() == 5 && game.reserve.size() == 8);
+        int[] counts = new int[54];
         for (List<Integer> hand : game.hands) {
             check(hand.size() == 20);
-            for (int card : hand) check(++counts[card] <= (card == JOKER ? 4 : 2));
+            check(Collections.frequency(hand, JOKER) + Collections.frequency(hand, WILD_ACE) == 1);
+            for (int card : hand) counts[card]++;
         }
+        check(hasJoker(game.reserve));
+        int[] deck = counts.clone();
+        for (int card : game.reserve) deck[card]++;
+        check(deck[0] == 0 && deck[WILD_ACE] == 2 && deck[JOKER] == 4);
+        for (int c = 1; c < JOKER; c++) check(deck[c] == 2);
         int turns = 0;
         while (!game.over) {
-            check(++turns <= 324);
+            check(game.turn == turns % 5 && game.round == turns / 5 + 1);
+            check(++turns <= 505);
             int turn = game.turn;
             List<Move> moves = game.moves();
             if (!game.opened[turn]) check(!moves.isEmpty());
@@ -90,7 +98,7 @@ public class GameTest {
                 check(new HashSet<>(group.faces).size() == group.faces.size());
                 for (int i = 0; i < group.faces.size(); i++) {
                     int card = group.faces.get(i);
-                    left[card == group.wildFace ? JOKER : card]--;
+                    left[card == group.wildFace ? group.wildCard : card]--;
                     int first = group.faces.get(0);
                     if (group.run) {
                         check(first / 13 == card / 13);
@@ -98,13 +106,24 @@ public class GameTest {
                     } else check(first % 13 == card % 13);
                 }
             }
-            check(Arrays.equals(left, new int[53]));
+            check(Arrays.equals(left, new int[54]));
         }
-        check(game.passes == 4 || game.hands.get(game.turn).isEmpty());
+        check(game.passes == 5 || game.hands.get(game.turn).isEmpty());
         check(game.moves().isEmpty());
     }
 
     public static void main(String[] args) {
+        Game ace = deal(14, 16, WILD_ACE);
+        ace.play(hint(ace.moves()));
+        check(ace.over && ace.table.get(0).wildFace == 15);
+        check(!ace.table.get(0).accepts(WILD_ACE));
+        Game passes = deal(1, 2);
+        for (int i = 0; i < PLAYERS; i++) {
+            passes.hands.set(i, new ArrayList<>(i == 4 ? Arrays.asList(1) : Arrays.asList(1, 2)));
+            check(!passes.over && passes.moves().isEmpty());
+            passes.play(null);
+        }
+        check(passes.over && passes.result().equals("Dian menang!"));
         combinations();
         feedback();
         Random random = new Random(2027);

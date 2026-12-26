@@ -2,40 +2,61 @@ package id.febby.songleng;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
 final class Game implements Serializable {
     static final int JOKER = 52;
-    static final String[] NAMES = {"Kamu", "Ayu", "Bima", "Citra"};
+    // Zero is the A♠ face in a sequence. Both physical A♠ cards are wild.
+    static final int WILD_ACE = 53;
+    static final String[] NAMES = {"Kamu", "Ayu", "Bima", "Citra", "Dian"};
+    static final int PLAYERS = NAMES.length;
+    static final int HAND_SIZE = 20;
     static final String[] RANKS = {"A","2","3","4","5","6","7","8","9","10","J","Q","K"};
     static final String SUITS = "♠♥♣♦";
 
     final List<List<Integer>> hands = new ArrayList<>();
     final List<Group> table = new ArrayList<>();
-    final boolean[] opened = new boolean[4];
-    final String[] last = {"", "", "", ""};
+    final boolean[] opened = new boolean[PLAYERS];
+    final String[] last = new String[PLAYERS];
+    final List<Integer> reserve = new ArrayList<>();
     int turn, passes, round = 1;
     boolean over;
 
     Game(Random random) {
+        Arrays.fill(last, "");
         List<Integer> deck = new ArrayList<>();
-        for (int i = 0; i < 108; i++) deck.add(Math.min(i % 54, JOKER));
+        List<Integer> jokers = new ArrayList<>();
+        for (int pack = 0; pack < 2; pack++) {
+            for (int card = 1; card < JOKER; card++) deck.add(card);
+            Collections.addAll(jokers, JOKER, JOKER, WILD_ACE);
+        }
+        Collections.shuffle(jokers, random);
+        int ordinary = HAND_SIZE - 1;
         // Deal only playable openings so nobody has to sit out the game.
         do {
             Collections.shuffle(deck, random);
             hands.clear();
-            for (int p = 0; p < 4; p++) {
-                List<Integer> cards = new ArrayList<>(deck.subList(p * 20, p * 20 + 20));
+            for (int p = 0; p < PLAYERS; p++) {
+                List<Integer> cards = new ArrayList<>(deck.subList(p * ordinary, (p + 1) * ordinary));
+                cards.add(jokers.get(p));
                 Collections.sort(cards);
                 if (newGroups(cards, false).isEmpty()) break;
                 hands.add(cards);
             }
-        } while (hands.size() < 4);
+        } while (hands.size() < PLAYERS);
+        reserve.addAll(deck.subList(PLAYERS * ordinary, deck.size()));
+        reserve.addAll(jokers.subList(PLAYERS, jokers.size()));
+    }
+
+    static boolean hasJoker(List<Integer> cards) {
+        return cards.contains(JOKER) || cards.contains(WILD_ACE);
     }
 
     static String face(int card) {
+        if (card == WILD_ACE) return "A♠★";
         return card == JOKER ? "★" : RANKS[card % 13] + SUITS.charAt(card / 13);
     }
 
@@ -43,11 +64,17 @@ final class Game implements Serializable {
         final List<Integer> faces;
         final boolean run;
         final int wildFace;
+        final int wildCard;
 
         Group(List<Integer> faces, boolean run, int wildFace) {
+            this(faces, run, wildFace, JOKER);
+        }
+
+        Group(List<Integer> faces, boolean run, int wildFace, int wildCard) {
             this.faces = new ArrayList<>(faces);
             this.run = run;
             this.wildFace = wildFace;
+            this.wildCard = wildFace < 0 ? -1 : wildCard;
         }
 
         String label() {
@@ -61,7 +88,7 @@ final class Game implements Serializable {
         }
 
         boolean accepts(int card) {
-            if (card == JOKER || faces.contains(card)) return false;
+            if (card >= JOKER || faces.contains(card)) return false;
             int first = faces.get(0);
             if (!run) return first % 13 == card % 13;
             if (first / 13 != card / 13 || faces.size() == 13) return false;
@@ -73,7 +100,7 @@ final class Game implements Serializable {
         String extensionGuide(List<Integer> hand) {
             List<String> ends = new ArrayList<>();
             boolean full = true;
-            for (int c = 0; c < JOKER; c++) {
+            for (int c = 1; c < JOKER; c++) {
                 if (!accepts(c)) continue;
                 full = false;
                 if (hand.contains(c)) ends.add(face(c));
@@ -92,7 +119,7 @@ final class Game implements Serializable {
         Move(Group group) {
             this.group = group;
             target = -1;
-            for (int c : group.faces) cards.add(c == group.wildFace ? JOKER : c);
+            for (int c : group.faces) cards.add(c == group.wildFace ? group.wildCard : c);
             Collections.sort(cards);
         }
 
@@ -105,6 +132,7 @@ final class Game implements Serializable {
 
     private static List<Move> newGroups(List<Integer> hand, boolean sets) {
         List<Move> moves = new ArrayList<>();
+        int joker = hand.contains(WILD_ACE) ? WILD_ACE : hand.contains(JOKER) ? JOKER : -1;
         for (int suit = 0; suit < 4; suit++) {
             for (int start = 0; start <= 11; start++) {
                 List<Integer> run = new ArrayList<>();
@@ -112,15 +140,15 @@ final class Game implements Serializable {
                 for (int rank = start; rank <= 13 && run.size() < 13; rank++) {
                     int card = suit * 13 + rank % 13;
                     if (!hand.contains(card)) {
-                        if (wild != -1 || !hand.contains(JOKER)) break;
+                        if (wild != -1 || joker == -1) break;
                         wild = card;
                     }
                     run.add(card);
                     if (run.size() < 3) continue;
-                    moves.add(new Move(new Group(run, true, wild)));
-                    if (wild == -1 && hand.contains(JOKER)) {
+                    moves.add(new Move(new Group(run, true, wild, joker)));
+                    if (wild == -1 && joker != -1) {
                         for (int replacement : run)
-                            moves.add(new Move(new Group(run, true, replacement)));
+                            moves.add(new Move(new Group(run, true, replacement, joker)));
                     }
                 }
             }
@@ -160,8 +188,8 @@ final class Game implements Serializable {
         Move best = null;
         for (Move m : options) {
             if (best == null || m.cards.size() > best.cards.size()
-                    || (m.cards.size() == best.cards.size() && best.cards.contains(JOKER)
-                    && !m.cards.contains(JOKER))) best = m;
+                    || (m.cards.size() == best.cards.size() && hasJoker(best.cards)
+                    && !hasJoker(m.cards))) best = m;
         }
         return best;
     }
@@ -173,7 +201,8 @@ final class Game implements Serializable {
         }
         if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau sambung satu kartu."
                 : "Buka dengan 3+ kartu berurutan satu lambang.";
-        if (Collections.frequency(cards, JOKER) > 1) return "Gunakan satu joker saja per seri.";
+        if (Collections.frequency(cards, JOKER) + Collections.frequency(cards, WILD_ACE) > 1)
+            return "Gunakan satu joker saja per seri.";
         for (int card : cards) {
             if (Collections.frequency(cards, card) > 1) return "Kartu sama persis. Pilih satu " + face(card) + " saja.";
         }
@@ -181,24 +210,24 @@ final class Game implements Serializable {
         for (Move move : options) {
             if (move.group == null || !move.cards.containsAll(cards)) continue;
             if (closest == null || move.cards.size() < closest.cards.size()
-                    || (move.cards.size() == closest.cards.size() && closest.cards.contains(JOKER)
-                    && !move.cards.contains(JOKER))) closest = move;
+                    || (move.cards.size() == closest.cards.size() && hasJoker(closest.cards)
+                    && !hasJoker(move.cards))) closest = move;
         }
         if (closest != null) return "Lengkapi menjadi " + closest.group.label();
         if (cards.size() == 1 && opened[turn])
-            return cards.contains(JOKER) ? "Joker hanya untuk seri baru, bukan sambungan."
+            return hasJoker(cards) ? "Joker hanya untuk seri baru, bukan sambungan."
                     : "Kartu ini tidak bisa disambung. Pilih kartu lain.";
         boolean oneSuit = true, sameRank = true;
         int first = -1;
         for (int c : cards) {
-            if (c == JOKER) continue;
+            if (c >= JOKER) continue;
             if (first == -1) first = c;
             oneSuit &= c / 13 == first / 13;
             sameRank &= c % 13 == first % 13;
         }
         if (!oneSuit && !opened[turn]) return "Pembuka harus berurutan dengan lambang sama.";
         if (!oneSuit && !sameRank) return "Lambang berbeda? Semua nilai harus sama.";
-        if (!oneSuit && cards.contains(JOKER)) return "Joker tidak bisa dipakai untuk kartu senilai.";
+        if (!oneSuit && hasJoker(cards)) return "Joker tidak bisa dipakai untuk kartu senilai.";
         if (cards.size() < 3) return "Perlu 3 kartu. Pilihan ini tak bisa dilengkapi dari tanganmu.";
         return "Urutkan tanpa celah. As hanya di awal atau akhir.";
     }
@@ -225,16 +254,16 @@ final class Game implements Serializable {
                 last[turn] = "+" + face(card);
             }
         }
-        over = hand.isEmpty() || passes == 4;
+        over = hand.isEmpty() || passes == PLAYERS;
         if (!over) {
-            turn = (turn + 1) % 4;
+            turn = (turn + 1) % PLAYERS;
             if (turn == 0) round++;
         }
     }
 
     String result() {
-        int min = 21, winner = -1;
-        for (int i = 0; i < 4; i++) {
+        int min = HAND_SIZE + 1, winner = -1;
+        for (int i = 0; i < PLAYERS; i++) {
             int size = hands.get(i).size();
             if (size < min) {
                 min = size;
