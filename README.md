@@ -32,6 +32,22 @@ docker stop song-room-test
 
 Tanpa Docker, kompilasi seperti di atas dan jalankan RoomTest tanpa argumen untuk membuat server sementara di loopback. APK hanya menerima HTTPS.
 
+### Konfigurasi Koyeb Free (opsional)
+
+**Jangan masukkan kartu bila harus tanpa biaya.** [FAQ harga Koyeb](https://www.koyeb.com/docs/faqs/pricing) menyebut penahanan sementara US$29 dan tagihan Pro prorata saat mendaftar. Instans gratis tidak menjamin pendaftaran gratis. Hentikan jika paket berbayar dipilih atau biaya tidak jelas.
+
+Setelah kode masuk ke `main`, gunakan pengaturan berikut pada akun yang sudah memiliki kuota Free. [Parameter Koyeb](https://www.koyeb.com/docs/build-and-deploy/deploy-to-koyeb-button) dapat mengisi [formulir konfigurasi](https://app.koyeb.com/deploy?type=git&repository=github.com%2FFebbyUtomo%2Fgame-song-leng-2027&branch=main&builder=dockerfile&dockerfile=Dockerfile&name=song-leng&service_type=web&instance_type=free&region=fra&ports=8080%3Bhttp%3B%2F). Periksa ulang sebelum menyetujui apa pun.
+
+| Pengaturan | Nilai |
+| --- | --- |
+| Sumber | GitHub, FebbyUtomo/game-song-leng-2027, direktori akar |
+| Builder | Dockerfile, tanpa pengganti perintah |
+| Layanan | Web Service, satu instans Free, Frankfurt (fra) |
+| Jaringan | HTTP 8080, rute /, pemeriksaan TCP 8080 |
+| Penyimpanan | Tanpa volume atau database |
+
+Gunakan URL publik HTTPS layanan di APK. [Instans Free tidur setelah satu jam tanpa lalu lintas](https://www.koyeb.com/docs/run-and-scale/scale-to-zero); jika permintaan pertama gagal, tunggu layanan aktif lalu coba lagi.
+
 ## Aturan
 
 Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
