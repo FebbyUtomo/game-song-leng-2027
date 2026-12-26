@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     private final ArrayList<Integer> selected = new ArrayList<>();
     private Game game;
     private LinearLayout screen;
+    private ScrollView tableView;
     private List<Move> options;
     private boolean rankOrder;
     private int target = -1;
@@ -53,7 +54,23 @@ public class MainActivity extends Activity {
         screen = column();
         screen.setPadding(dp(12), dp(8), dp(12), dp(10));
         page.addView(screen);
+        page.getViewTreeObserver().addOnGlobalLayoutListener(() -> fitTable(page));
         setContentView(page);
+    }
+
+    private void fitTable(ScrollView page) {
+        if (tableView == null) return;
+        int available = page.getHeight() - page.getPaddingTop() - page.getPaddingBottom()
+                - screen.getPaddingTop() - screen.getPaddingBottom();
+        for (int i = 0; i < screen.getChildCount(); i++) {
+            View child = screen.getChildAt(i);
+            if (child != tableView) available -= child.getMeasuredHeight();
+        }
+        int height = Math.max(dp(88), available);
+        if (height != tableView.getLayoutParams().height) {
+            tableView.getLayoutParams().height = height;
+            tableView.requestLayout();
+        }
     }
 
     @Override protected void onResume() {
@@ -178,6 +195,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         timer.removeCallbacks(bot);
+        tableView = null;
         screen.removeAllViews();
         if (game == null) {
             home();
@@ -268,8 +286,8 @@ public class MainActivity extends Activity {
         scroll.setNestedScrollingEnabled(true);
         LinearLayout rows = column();
         scroll.addView(rows);
-        int height = Math.max(140, Math.min(320, getResources().getConfiguration().screenHeightDp - 550));
-        screen.addView(scroll, FILL, dp(height));
+        tableView = scroll;
+        screen.addView(scroll, FILL, dp(88));
         if (game.table.isEmpty()) {
             rows.addView(label("♠    ♥    ♣    ♦", 26, 0xff80b99b));
             rows.addView(label("Giliranmu membuka meja", 14, IVORY), FILL, dp(40));
