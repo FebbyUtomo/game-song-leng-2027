@@ -4,7 +4,9 @@ Permainan kartu Android berbahasa Indonesia untuk satu pemain melawan Ayu, Bima,
 
 ## Bermain
 
-Pilih **Mulai bermain**. Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
+Pilih **Mulai bermain** dan isi nama. Nama keempat komputer sudah terisi dan boleh diganti. Kelima nama harus berbeda, disimpan di perangkat, dan terkunci selama permainan. Pilih **Main lagi** untuk menyesuaikannya sebelum pertandingan berikutnya.
+
+Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
 
 Ini varian ringkas Leng, bukan aturan baku semua daerah:
 

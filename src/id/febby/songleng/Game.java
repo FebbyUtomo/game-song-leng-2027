@@ -18,6 +18,7 @@ final class Game implements Serializable {
     static final String SUITS = "♠♥♣♦";
 
     final List<List<Integer>> hands = new ArrayList<>();
+    private final String[] names;
     final List<Group> table = new ArrayList<>();
     final boolean[] opened = new boolean[PLAYERS];
     final String[] last = new String[PLAYERS];
@@ -26,6 +27,30 @@ final class Game implements Serializable {
     boolean over;
 
     Game(Random random) {
+        this(random, NAMES);
+    }
+
+    static String nameError(String[] names, int index) {
+        String name = names[index].trim();
+        if (name.isEmpty() || name.matches("[\\p{Z}\\p{C}]+")) return "Nama wajib diisi.";
+        for (int i = 0; i < index; i++) {
+            if (names[i].trim().equalsIgnoreCase(name)) return "Gunakan nama yang berbeda.";
+        }
+        return null;
+    }
+
+    String name(int player) {
+        return names[player];
+    }
+
+    Game(Random random, String[] players) {
+        if (players.length != PLAYERS) throw new IllegalArgumentException("Diperlukan lima nama.");
+        names = players.clone();
+        for (int i = 0; i < PLAYERS; i++) {
+            String error = nameError(names, i);
+            if (error != null) throw new IllegalArgumentException(error);
+            names[i] = names[i].trim();
+        }
         Arrays.fill(last, "");
         List<Integer> deck = new ArrayList<>();
         List<Integer> jokers = new ArrayList<>();
@@ -270,6 +295,6 @@ final class Game implements Serializable {
                 winner = i;
             } else if (size == min) winner = -1;
         }
-        return winner < 0 ? "Seri!" : NAMES[winner] + " menang!";
+        return winner < 0 ? "Seri!" : name(winner) + " menang!";
     }
 }
