@@ -7,8 +7,11 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
+import android.text.InputFilter;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -27,6 +30,7 @@ public class MainActivity extends Activity {
     private final Handler timer = new Handler();
     private final ArrayList<Integer> selected = new ArrayList<>();
     private Game game;
+    private EditText[] nameFields;
     private LinearLayout root, screen, tablePanel;
     private boolean landscape, compact;
     private ScrollView tableView;
@@ -67,6 +71,7 @@ public class MainActivity extends Activity {
         page.addView(root);
         page.getViewTreeObserver().addOnGlobalLayoutListener(() -> fitTable(page));
         setContentView(page);
+        if (state != null && state.containsKey("draft")) askNames(state.getStringArray("draft"));
     }
 
     private void fitTable(ScrollView page) {
@@ -100,6 +105,7 @@ public class MainActivity extends Activity {
         out.putInt("extension", lastExtension);
         out.putIntegerArrayList("selected", new ArrayList<>(selected));
         out.putInt("target", target);
+        if (nameFields != null) out.putStringArray("draft", readNames());
         super.onSaveInstanceState(out);
     }
 
@@ -163,11 +169,76 @@ public class MainActivity extends Activity {
     }
 
     private void start() {
-        game = new Game(new Random());
+        String[] draft = new String[PLAYERS];
+        for (int i = 0; i < PLAYERS; i++)
+            draft[i] = getPreferences(MODE_PRIVATE).getString("name" + i, i == 0 ? "" : NAMES[i]);
+        askNames(draft);
+    }
+
+    private String[] readNames() {
+        String[] names = new String[PLAYERS];
+        for (int i = 0; i < PLAYERS; i++) names[i] = nameFields[i].getText().toString();
+        return names;
+    }
+
+    private void askNames(String[] draft) {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout form = column();
+        form.setPadding(dp(20), dp(8), dp(20), dp(8));
+        scroll.addView(form);
+        form.addView(label("Nama wajib diisi dan terkunci selama permainan.", 14, GOLD));
+        nameFields = new EditText[PLAYERS];
+        for (int i = 0; i < PLAYERS; i++) {
+            String role = i == 0 ? "Nama kamu" : "Komputer " + i;
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(label(role, 13, MINT), dp(94), AUTO);
+            EditText field = new EditText(this);
+            field.setHint("Isi nama");
+            field.setContentDescription(role);
+            field.setSingleLine();
+            field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12)});
+            field.setText(draft[i]);
+            line.addView(field, new LinearLayout.LayoutParams(0, AUTO, 1));
+            nameFields[i] = field;
+            form.addView(line, FILL, AUTO);
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Nama pemain")
+                .setView(scroll).setNegativeButton("Batal", null)
+                .setPositiveButton("Mulai", null).create();
+        dialog.setOnDismissListener(d -> nameFields = null);
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String[] names = readNames();
+            for (int i = 0; i < PLAYERS; i++) {
+                String error = Game.nameError(names, i);
+                if (error != null) {
+                    nameFields[i].requestFocus();
+                    nameFields[i].setError(error);
+                    return;
+                }
+            }
+            dialog.dismiss();
+            begin(names);
+        });
+    }
+
+    private void begin(String[] names) {
+        game = new Game(new Random(), names);
+        android.content.SharedPreferences.Editor prefs = getPreferences(MODE_PRIVATE).edit();
+        for (int i = 0; i < PLAYERS; i++) prefs.putString("name" + i, game.name(i));
+        prefs.apply();
         lastExtension = -1;
         rankOrder = false;
         clear();
         render();
+    }
+
+    private TextView playerLabel(int p, int size) {
+        TextView text = label(game.name(p) + " · " + game.hands.get(p).size(), size, IVORY);
+        text.setSingleLine();
+        text.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        return text;
     }
 
     private void clear() {
@@ -249,7 +320,7 @@ public class MainActivity extends Activity {
             LinearLayout player = column();
             boolean active = p == game.turn;
             player.setBackground(box(active ? FELT : INK, active ? GOLD : 0xff36705c, 12));
-            player.addView(label(NAMES[p] + " · " + game.hands.get(p).size(), compact || landscape ? 12 : 14, IVORY));
+            player.addView(playerLabel(p, compact || landscape ? 12 : 14), FILL, AUTO);
             TextView status = label(active ? "Memilih…" : game.last[p].isEmpty() ? "1 joker" : game.last[p],
                     12, active ? GOLD : MINT);
             if (!active && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
@@ -270,7 +341,7 @@ public class MainActivity extends Activity {
         showTable(mine, focus, previousScroll);
         nextPanel();
         String message;
-        if (!mine) message = "Giliran " + NAMES[game.turn];
+        if (!mine) message = "Giliran " + game.name(game.turn);
         else if (options.isEmpty()) message = "Tidak ada langkah. Tekan Lewat.";
         else if (choice != null) message = choice.group == null ? "Sambung ke kelompok " + (choice.target + 1)
                 : choice.group.label();
@@ -279,7 +350,7 @@ public class MainActivity extends Activity {
         if (message.matches(".*[♠♥♣♦★].*")) cardStrip(feedback);
         screen.addView(feedback, FILL, dp(compact ? 36 : landscape ? 40 : 46));
         LinearLayout controls = row(compact ? 36 : landscape ? 44 : 49);
-        cell(controls, label("Kamu  •  " + game.hands.get(0).size(), 16, IVORY), 1);
+        cell(controls, playerLabel(0, 16), 1);
         button(controls, rankOrder ? "Urut: nilai" : "Urut: jenis", false, 1, () -> {
             rankOrder = !rankOrder;
             render();
@@ -413,16 +484,20 @@ public class MainActivity extends Activity {
 
     private void finishScreen() {
         int[] remaining = new int[PLAYERS];
-        for (int p = 0; p < PLAYERS; p++) remaining[p] = game.hands.get(p).size();
+        String[] names = new String[PLAYERS];
+        for (int p = 0; p < PLAYERS; p++) {
+            names[p] = game.name(p);
+            remaining[p] = game.hands.get(p).size();
+        }
         String result = ResultLog.save(this, game.matchId, false, game.result(), game.round,
-                game.passes == PLAYERS, NAMES, remaining);
+                game.passes == PLAYERS, names, remaining);
         screen.addView(label(game.result(), 28, GOLD), FILL, dp(compact ? 52 : 90));
         screen.addView(label(game.passes == PLAYERS ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
                 16, MINT), FILL, dp(compact ? 36 : 48));
         nextPanel();
         for (int p = 0; p < PLAYERS; p++) {
             LinearLayout line = row(compact || landscape ? 32 : 50);
-            cell(line, label(NAMES[p], 18, IVORY), 1);
+            cell(line, label(game.name(p), 16, IVORY), 1);
             cell(line, label(game.hands.get(p).size() + " kartu", 18, GOLD), 1);
         }
         LinearLayout actions = row(55);

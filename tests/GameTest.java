@@ -113,6 +113,14 @@ public class GameTest {
     }
 
     public static void main(String[] args) {
+        String[] names = {" Eka ", "Ayu", "Bima", "Citra", "Dian"};
+        Game named = new Game(new Random(2), names);
+        names[0] = "   ";
+        check(named.name(0).equals("Eka") && Game.nameError(names, 0) != null);
+        names[0] = "AYU";
+        check(Game.nameError(names, 1) != null);
+        named.hands.get(0).clear();
+        check(named.result().equals("Eka menang!"));
         Game ace = deal(14, 16, WILD_ACE);
         ace.play(hint(ace.moves()));
         check(ace.over && ace.table.get(0).wildFace == 15);
