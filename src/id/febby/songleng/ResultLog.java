@@ -37,7 +37,12 @@ final class ResultLog {
             text.append('\n').append(names[i]).append(": ").append(remaining[i]);
         }
         String result = text.toString();
-        log.edit().putString(key, result).apply();
+        if (!log.edit().putString(key, result).commit()) {
+            // A failed commit still updates the in-memory preferences.
+            log.edit().remove(key).apply();
+            Toast.makeText(context, "Log gagal disimpan. Hasil masih bisa dibagikan.",
+                    Toast.LENGTH_LONG).show();
+        }
         return result;
     }
 
