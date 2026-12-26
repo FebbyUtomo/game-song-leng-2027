@@ -32,23 +32,13 @@ docker stop song-room-test
 
 Tanpa Docker, kompilasi seperti di atas dan jalankan RoomTest tanpa argumen untuk membuat server sementara di loopback. APK hanya menerima HTTPS.
 
-### Konfigurasi Koyeb Free (opsional)
+### Render Free untuk uji coba
 
-**Jangan masukkan kartu bila harus tanpa biaya.** [FAQ harga Koyeb](https://www.koyeb.com/docs/faqs/pricing) menyebut penahanan sementara US$29 dan tagihan Pro prorata saat mendaftar. Instans gratis tidak menjamin pendaftaran gratis. Hentikan jika paket berbayar dipilih atau biaya tidak jelas.
+1. [Buka konfigurasi Render](https://render.com/deploy?repo=https://github.com/FebbyUtomo/game-song-leng-2027/tree/devin/1798258582-online-room) dari cabang ruang online. Setelah cabang itu digabung ke `main`, gunakan [konfigurasi utama](https://render.com/deploy?repo=https://github.com/FebbyUtomo/game-song-leng-2027). Jika pemilih cabang tidak mengenali garis miring, gunakan [New Web Service](https://dashboard.render.com/web/new), pilih **Public Git Repository**, masukkan `https://github.com/FebbyUtomo/game-song-leng-2027`, lalu pilih cabang yang memuat server.
+2. Periksa satu **Web Service** Docker, direktori akar, **Free ($0)**, Singapura, pemeriksaan kesehatan `/`, dan deploy otomatis nonaktif. Tanpa database atau disk. Gunakan paket akun gratis tanpa metode pembayaran. Hentikan jika diminta kartu, biaya, atau paket berbayar. [Batas gratis Render](https://render.com/docs/free): 750 jam instans per bulan dibagi dalam satu workspace; bandwidth dan waktu build juga dibatasi. Kelebihan pemakaian bisa ditagih bila ada metode pembayaran.
+3. Sesudah layanan aktif, buka URL HTTPS yang diberikan Render. Tunggu sampai **SONG LENG siap**, lalu gunakan alamat itu di APK. Setelah 15 menit tanpa trafik, layanan tidur dan perlu sekitar satu menit untuk aktif kembali. Ruang tidak bertahan saat layanan tidur atau dimulai ulang.
 
-Setelah kode masuk ke `main`, gunakan pengaturan berikut pada akun yang sudah memiliki kuota Free. [Parameter Koyeb](https://www.koyeb.com/docs/build-and-deploy/deploy-to-koyeb-button) dapat mengisi [formulir konfigurasi](https://app.koyeb.com/deploy?type=git&repository=github.com%2FFebbyUtomo%2Fgame-song-leng-2027&branch=main&builder=dockerfile&dockerfile=Dockerfile&name=song-leng&service_type=web&instance_type=free&region=fra&ports=8080%3Bhttp%3B%2F). Periksa ulang sebelum menyetujui apa pun.
-
-| Pengaturan | Nilai |
-| --- | --- |
-| Sumber | GitHub, FebbyUtomo/game-song-leng-2027, direktori akar |
-| Builder | Dockerfile, tanpa pengganti perintah |
-| Layanan | Web Service, satu instans Free, Frankfurt (fra) |
-| Jaringan | HTTP 8080, rute /, pemeriksaan TCP 8080 |
-| Penyimpanan | Tanpa volume atau database |
-
-Gunakan URL publik HTTPS layanan di APK. [Instans Free tidur setelah satu jam tanpa lalu lintas](https://www.koyeb.com/docs/run-and-scale/scale-to-zero); jika permintaan pertama gagal, tunggu layanan aktif lalu coba lagi.
-
-Server membatasi pembuatan ruang per IP (5 per 60 detik, maksimal 10 ruang bersamaan). Batas tidak berlaku untuk bergabung atau bermain, termasuk di Wi-Fi yang sama. Di Koyeb server menggunakan [IP terakhir dari proksi Koyeb](https://www.koyeb.com/docs/reference/edge-network); di tempat lain server menggunakan alamat koneksi langsung. Jika memakai proksi lain, batas berlaku bersama untuk semua pengguna proksi itu.
+Server membatasi pembuatan ruang per IP koneksi langsung (5 per 60 detik, maksimal 10 ruang bersamaan). Pemain di belakang proksi yang sama dapat berbagi batas ini. Batas tidak berlaku untuk bergabung atau bermain, termasuk di Wi-Fi yang sama.
 
 ## Aturan
 

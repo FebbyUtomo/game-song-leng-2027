@@ -27,6 +27,19 @@ public final class RoomServer {
     RoomServer(InetSocketAddress address) throws IOException {
         server = HttpServer.create(address, 64);
         server.createContext(PATH, this::handle);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                if (!"/".equals(exchange.getRequestURI().getPath())) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+                byte[] ready = "SONG LENG siap".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+                exchange.getResponseHeaders().set("Cache-Control", "no-store");
+                exchange.sendResponseHeaders(200, ready.length);
+                exchange.getResponseBody().write(ready);
+            }
+        });
         server.setExecutor(workers);
     }
 
@@ -80,14 +93,6 @@ public final class RoomServer {
     }
 
     private static String clientAddress(HttpExchange exchange) {
-        // Koyeb certifies only the last IP appended by its edge.
-        if (System.getenv("KOYEB_SERVICE_ID") != null) {
-            List<String> chain = exchange.getRequestHeaders().get("X-Forwarded-For");
-            if (chain != null && !chain.isEmpty()) {
-                String last = chain.get(chain.size() - 1);
-                return last.substring(last.lastIndexOf(',') + 1).trim();
-            }
-        }
         return exchange.getRemoteAddress().getAddress().getHostAddress();
     }
 
