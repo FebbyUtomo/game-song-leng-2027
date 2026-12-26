@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private List<Move> options;
     private boolean rankOrder;
     private int target = -1;
+    private int lastExtension = -1;
     private final Runnable bot = () -> {
         game.play(hint(game.moves()));
         render();
@@ -41,6 +42,7 @@ public class MainActivity extends Activity {
         if (state != null) {
             game = (Game) state.getSerializable("game");
             rankOrder = state.getBoolean("rank");
+            lastExtension = state.getInt("extension", -1);
         }
         ScrollView page = new ScrollView(this);
         page.setFillViewport(true);
@@ -86,6 +88,7 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putSerializable("game", game);
         out.putBoolean("rank", rankOrder);
+        out.putInt("extension", lastExtension);
         super.onSaveInstanceState(out);
     }
 
@@ -142,6 +145,7 @@ public class MainActivity extends Activity {
 
     private void start() {
         game = new Game(new Random());
+        lastExtension = -1;
         rankOrder = false;
         clear();
         render();
@@ -195,6 +199,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         timer.removeCallbacks(bot);
+        int previousScroll = tableView == null ? 0 : tableView.getScrollY();
         tableView = null;
         screen.removeAllViews();
         if (game == null) {
@@ -219,28 +224,40 @@ public class MainActivity extends Activity {
             boolean active = p == game.turn;
             player.setBackground(box(active ? FELT : INK, active ? GOLD : 0xff36705c, 12));
             player.addView(label(NAMES[p] + "  •  " + game.hands.get(p).size(), 15, IVORY));
-            player.addView(label(active ? "Memilih…" : game.last[p].isEmpty() ? "Siap" : game.last[p],
-                    12, active ? GOLD : MINT));
+            TextView status = label(active ? "Memilih…" : game.last[p].isEmpty() ? "Siap" : game.last[p],
+                    12, active ? GOLD : MINT);
+            if (!active && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
+                cardStrip(status);
+            player.addView(status);
             cell(opponents, player, 1);
         }
-        screen.addView(label("MEJA   •   PUTARAN " + game.round, 11, MINT), FILL, dp(28));
-        showTable(mine);
-        Move choice = match();
+        List<Integer> values = new ArrayList<>();
+        for (int index : selected) values.add(game.hands.get(0).get(index));
+        Collections.sort(values);
+        Move choice = match(values);
+        int focus = choice != null ? choice.target : target;
+        if (focus < 0 && selected.isEmpty()) focus = lastExtension;
+        String heading = "PUTARAN " + game.round + (focus < 0 ? "   •   MEJA"
+                : selected.isEmpty() && target < 0 ? "   •   SAMBUNGANMU #" + (focus + 1)
+                : "   •   TUJUAN #" + (focus + 1));
+        screen.addView(label(heading, 12, MINT), FILL, dp(28));
+        showTable(mine, focus, previousScroll);
         String message;
         if (!mine) message = "Giliran " + NAMES[game.turn];
         else if (options.isEmpty()) message = "Tidak ada langkah. Tekan Lewat.";
         else if (choice != null) message = choice.group == null ? "Sambung ke kelompok " + (choice.target + 1)
                 : choice.group.label();
-        else if (!selected.isEmpty()) message = "Belum cocok. Ubah pilihan atau tekan Petunjuk.";
-        else message = game.opened[0] ? "Pilih kelompok baru atau satu kartu sambungan." : "Buka dengan 3+ kartu berurutan satu lambang.";
-        screen.addView(label(message, 14, GOLD), FILL, dp(46));
+        else message = game.guidance(values, target, options);
+        TextView feedback = label(message, 14, GOLD);
+        if (message.matches(".*[♠♥♣♦★].*")) cardStrip(feedback);
+        screen.addView(feedback, FILL, dp(46));
         LinearLayout controls = row(49);
         cell(controls, label("Kamu  •  " + game.hands.get(0).size(), 16, IVORY), 1);
         button(controls, rankOrder ? "Urut: nilai" : "Urut: jenis", false, 1, () -> {
             rankOrder = !rankOrder;
             render();
         });
-        button(controls, "Batal", false, .7f, selected.isEmpty() ? null : () -> {
+        button(controls, "Batal", false, .7f, selected.isEmpty() && target < 0 ? null : () -> {
             clear();
             render();
         });
@@ -274,12 +291,20 @@ public class MainActivity extends Activity {
     }
 
     private void play(Move choice) {
+        lastExtension = choice == null ? -1 : choice.target;
+        if (choice != null && choice.group != null) tableView.scrollTo(0, 0);
         game.play(choice);
         clear();
         render();
     }
 
-    private void showTable(boolean mine) {
+    private void cardStrip(TextView text) {
+        text.setTextColor(INK);
+        text.setBackground(box(IVORY, INK, 9));
+        text.setPadding(dp(6), dp(2), dp(6), dp(2));
+    }
+
+    private void showTable(boolean mine, int focus, int previousScroll) {
         ScrollView scroll = new ScrollView(this);
         scroll.setBackground(box(0x60002520, 0xff528970, 15));
         scroll.setFillViewport(true);
@@ -289,23 +314,26 @@ public class MainActivity extends Activity {
         tableView = scroll;
         screen.addView(scroll, FILL, dp(88));
         if (game.table.isEmpty()) {
-            rows.addView(label("♠    ♥    ♣    ♦", 26, 0xff80b99b));
+            TextView suits = label("♠    ♥    ♣    ♦", 24, INK);
+            cardStrip(suits);
+            rows.addView(suits);
             rows.addView(label("Giliranmu membuka meja", 14, IVORY), FILL, dp(40));
         }
         for (int i = game.table.size() - 1; i >= 0; i--) {
             int index = i;
             String cards = game.table.get(i).label();
-            TextView line = label((i + 1) + "   │   " + cards, cards.length() > 30 ? 13 : 17, IVORY);
+            TextView line = label((i + 1) + "   │   " + cards, cards.length() > 30 ? 13 : 17, INK);
             line.setPadding(dp(6), dp(6), dp(6), dp(6));
             line.setMinHeight(dp(46));
-            line.setBackground(box(i == target ? FELT : 0, i == target ? GOLD : 0x3042856d, 10));
+            line.setBackground(box(i == focus ? GOLD : IVORY, INK, 10));
             if (mine && game.opened[0]) line.setOnClickListener(v -> {
                 target = target == index ? -1 : index;
                 render();
             });
             rows.addView(line, FILL, AUTO);
-            if (target == i) scroll.post(() -> scroll.scrollTo(0, line.getTop()));
+            if (focus == i) scroll.post(() -> scroll.scrollTo(0, line.getTop()));
         }
+        if (focus < 0) scroll.post(() -> scroll.scrollTo(0, previousScroll));
     }
 
     private void hand(boolean mine) {
@@ -340,10 +368,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private Move match() {
-        List<Integer> values = new ArrayList<>();
-        for (int index : selected) values.add(game.hands.get(0).get(index));
-        Collections.sort(values);
+    private Move match(List<Integer> values) {
         for (Move move : options) {
             if ((target == -1 || move.target == target) && move.cards.equals(values)) return move;
         }

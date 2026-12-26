@@ -49,6 +49,19 @@ public class GameTest {
         check(set.accepts(39) && !set.accepts(0) && !set.accepts(40));
     }
 
+    private static void feedback() {
+        Game game = deal(3, 4, 5, 5, 18, JOKER, JOKER);
+        check(game.guidance(Arrays.asList(3, 4), -1, game.moves()).contains("6♠"));
+        check(game.guidance(Arrays.asList(5, 5), -1, game.moves()).contains("sama persis"));
+        check(game.guidance(Arrays.asList(5, 18), -1, game.moves()).contains("Pembuka"));
+        check(game.guidance(Arrays.asList(JOKER, JOKER), -1, game.moves()).contains("satu joker"));
+        game.opened[0] = true;
+        game.table.add(new Group(Arrays.asList(11, 12, 0), true, -1));
+        check(game.guidance(Arrays.asList(3), 0, game.moves()).equals("No. 1 · Sambung dengan J♠."));
+        game.table.add(new Group(Arrays.asList(2, 15, 28, 41), false, -1));
+        check(game.guidance(Arrays.asList(3), 1, game.moves()).contains("penuh"));
+    }
+
     private static void simulate(Random random) {
         Game game = new Game(random);
         int[] counts = new int[53];
@@ -91,6 +104,7 @@ public class GameTest {
 
     public static void main(String[] args) {
         combinations();
+        feedback();
         Random random = new Random(2027);
         for (int i = 0; i < 1000; i++) simulate(random);
         System.out.println("Aturan dan 1.000 simulasi lulus.");

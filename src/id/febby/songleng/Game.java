@@ -69,6 +69,15 @@ final class Game implements Serializable {
             int next = low + faces.size();
             return card % 13 == low - 1 || (next <= 13 && card % 13 == next % 13);
         }
+
+        String extensionGuide() {
+            List<String> ends = new ArrayList<>();
+            for (int c = 0; c < JOKER; c++) {
+                if (accepts(c)) ends.add(face(c));
+            }
+            if (ends.isEmpty()) return "Kelompok penuh. Pilih kelompok lain.";
+            return "Sambung dengan " + ends.get(0) + (ends.size() == 2 ? " atau " + ends.get(1) : "") + ".";
+        }
     }
 
     static final class Move {
@@ -151,6 +160,43 @@ final class Game implements Serializable {
                     && !m.cards.contains(JOKER))) best = m;
         }
         return best;
+    }
+
+    String guidance(List<Integer> cards, int target, List<Move> options) {
+        if (target >= 0) {
+            if (cards.size() > 1) return "Sambung hanya satu kartu. Batalkan pilihan lainnya.";
+            return "No. " + (target + 1) + " · " + table.get(target).extensionGuide();
+        }
+        if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau sambung satu kartu."
+                : "Buka dengan 3+ kartu berurutan satu lambang.";
+        if (Collections.frequency(cards, JOKER) > 1) return "Gunakan satu joker saja per seri.";
+        for (int card : cards) {
+            if (Collections.frequency(cards, card) > 1) return "Kartu sama persis. Pilih satu " + face(card) + " saja.";
+        }
+        Move closest = null;
+        for (Move move : options) {
+            if (move.group == null || !move.cards.containsAll(cards)) continue;
+            if (closest == null || move.cards.size() < closest.cards.size()
+                    || (move.cards.size() == closest.cards.size() && closest.cards.contains(JOKER)
+                    && !move.cards.contains(JOKER))) closest = move;
+        }
+        if (closest != null) return "Lengkapi menjadi " + closest.group.label();
+        if (cards.size() == 1 && opened[turn])
+            return cards.contains(JOKER) ? "Joker hanya untuk seri baru, bukan sambungan."
+                    : "Kartu ini tidak bisa disambung. Pilih kartu lain.";
+        boolean oneSuit = true, sameRank = true;
+        int first = -1;
+        for (int c : cards) {
+            if (c == JOKER) continue;
+            if (first == -1) first = c;
+            oneSuit &= c / 13 == first / 13;
+            sameRank &= c % 13 == first % 13;
+        }
+        if (!oneSuit && !opened[turn]) return "Pembuka harus berurutan dengan lambang sama.";
+        if (!oneSuit && !sameRank) return "Lambang berbeda? Semua nilai harus sama.";
+        if (!oneSuit && cards.contains(JOKER)) return "Joker tidak bisa dipakai untuk kartu senilai.";
+        if (cards.size() < 3) return "Perlu 3 kartu. Pilihan ini tak bisa dilengkapi dari tanganmu.";
+        return "Urutkan tanpa celah. As hanya di awal atau akhir.";
     }
 
     // Only use moves from the current turn. A pass is forced when none exist.
