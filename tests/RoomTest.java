@@ -34,6 +34,10 @@ public final class RoomTest {
         try {
             reject(() -> call(server, CREATE, "", "", "  ", 0, 0));
             State host = call(server, CREATE, "", "", "  Febby ", 0, 0);
+            State other = call(server, CREATE, "", "", "Host", 0, 0);
+            for (int i = 0; i < 3; i++)
+                send(call(server, CREATE, "", "", "Host", 0, 0), LEAVE, 0);
+            reject(() -> call(server, CREATE, "", "", "Host", 0, 0));
             check(host.count() == 1 && host.seat == 0 && host.names[0].equals("Febby"));
             reject(() -> join(host.code, "febby"));
             reject(() -> join(host.code, "　"));
@@ -98,7 +102,6 @@ public final class RoomTest {
                 check(end.game.over && end.game.result().equals(next.game.result()));
                 check(end.game.matchId.equals(next.game.matchId) && !end.game.matchId.equals(host.code));
             }
-            State other = call(server, CREATE, "", "", "Host", 0, 0);
             State waiting = join(other.code, "Teman");
             send(other, LEAVE, 0);
             reject(() -> send(waiting, POLL, 0));

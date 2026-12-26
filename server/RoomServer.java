@@ -13,6 +13,8 @@ public final class RoomServer {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private final Map<String, Room> rooms = new HashMap<>();
+    private record Creation(String address, long time) {}
+    private final Deque<Creation> creations = new ArrayDeque<>();
     private final HttpServer server;
     private final ExecutorService workers = new ThreadPoolExecutor(4, 8, 30, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(128), new ThreadPoolExecutor.CallerRunsPolicy());
@@ -56,7 +58,7 @@ public final class RoomServer {
             try {
                 DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
                 if (in.readUnsignedByte() != VERSION) throw new Rejected("Versi aplikasi berbeda.");
-                request(in.readUnsignedByte(), in.readUTF(), in.readUTF(), in.readUTF(),
+                request(clientAddress(exchange), in.readUnsignedByte(), in.readUTF(), in.readUTF(), in.readUTF(),
                         in.readInt(), in.readInt(), out, System.nanoTime() / 1_000_000L);
             } catch (Rejected e) {
                 out.writeUTF(e.getMessage());
@@ -77,13 +79,38 @@ public final class RoomServer {
         return id.toString();
     }
 
-    synchronized void request(int action, String code, String token, String input, int revision,
+    private static String clientAddress(HttpExchange exchange) {
+        // Koyeb certifies only the last IP appended by its edge.
+        if (System.getenv("KOYEB_SERVICE_ID") != null) {
+            List<String> chain = exchange.getRequestHeaders().get("X-Forwarded-For");
+            if (chain != null && !chain.isEmpty()) {
+                String last = chain.get(chain.size() - 1);
+                return last.substring(last.lastIndexOf(',') + 1).trim();
+            }
+        }
+        return exchange.getRemoteAddress().getAddress().getHostAddress();
+    }
+
+    private void checkCreation(String address, long now) throws Rejected {
+        while (!creations.isEmpty() && now - creations.getFirst().time() >= 60000)
+            creations.removeFirst();
+        if (creations.size() >= 1000 ||
+                creations.stream().filter(c -> c.address().equals(address)).count() >= 5)
+            throw new Rejected("Terlalu sering membuat ruang. Coba lagi dalam satu menit.");
+        if (rooms.values().stream().filter(r -> r.creator.equals(address)).count() >= 10)
+            throw new Rejected("Terlalu banyak ruang aktif dari jaringan ini.");
+        creations.addLast(new Creation(address, now));
+    }
+
+    synchronized void request(String address, int action, String code, String token, String input, int revision,
                               int move, DataOutputStream out, long now) throws IOException {
         rooms.values().removeIf(room -> room.expired(now));
         if (action == CREATE) {
             if (rooms.size() >= 500) throw new Rejected("Server penuh. Coba lagi nanti.");
+            String host = name(input);
+            checkCreation(address, now);
             do { code = randomId(8); } while (rooms.containsKey(code));
-            rooms.put(code, new Room(name(input), now));
+            rooms.put(code, new Room(address, host, now));
         }
         Room room = rooms.get(code);
         if (room == null) throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
@@ -133,13 +160,15 @@ public final class RoomServer {
     }
 
     private static final class Room {
+        final String creator;
         final String[] names = new String[SEATS], tokens = new String[SEATS];
         final long[] seen = new long[SEATS];
         int revision = 1;
         long finishedAt;
         Game game;
 
-        Room(String host, long now) {
+        Room(String address, String host, long now) {
+            creator = address;
             names[0] = host;
             tokens[0] = randomId(32);
             seen[0] = now;

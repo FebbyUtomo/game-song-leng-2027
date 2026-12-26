@@ -48,6 +48,8 @@ Setelah kode masuk ke `main`, gunakan pengaturan berikut pada akun yang sudah me
 
 Gunakan URL publik HTTPS layanan di APK. [Instans Free tidur setelah satu jam tanpa lalu lintas](https://www.koyeb.com/docs/run-and-scale/scale-to-zero); jika permintaan pertama gagal, tunggu layanan aktif lalu coba lagi.
 
+Server membatasi pembuatan ruang per IP (5 per 60 detik, maksimal 10 ruang bersamaan). Batas tidak berlaku untuk bergabung atau bermain, termasuk di Wi-Fi yang sama. Di Koyeb server menggunakan [IP terakhir dari proksi Koyeb](https://www.koyeb.com/docs/reference/edge-network); di tempat lain server menggunakan alamat koneksi langsung. Jika memakai proksi lain, batas berlaku bersama untuk semua pengguna proksi itu.
+
 ## Aturan
 
 Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
