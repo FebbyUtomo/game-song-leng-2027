@@ -1,0 +1,246 @@
+package id.febby.songleng;
+
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+
+final class Game implements Serializable {
+    static final int JOKER = 52;
+    static final String[] NAMES = {"Kamu", "Ayu", "Bima", "Citra"};
+    static final String[] RANKS = {"A","2","3","4","5","6","7","8","9","10","J","Q","K"};
+    static final String SUITS = "♠♥♣♦";
+
+    final List<List<Integer>> hands = new ArrayList<>();
+    final List<Group> table = new ArrayList<>();
+    final boolean[] opened = new boolean[4];
+    final String[] last = {"", "", "", ""};
+    int turn, passes, round = 1;
+    boolean over;
+
+    Game(Random random) {
+        List<Integer> deck = new ArrayList<>();
+        for (int i = 0; i < 108; i++) deck.add(Math.min(i % 54, JOKER));
+        // Deal only playable openings so nobody has to sit out the game.
+        do {
+            Collections.shuffle(deck, random);
+            hands.clear();
+            for (int p = 0; p < 4; p++) {
+                List<Integer> cards = new ArrayList<>(deck.subList(p * 20, p * 20 + 20));
+                Collections.sort(cards);
+                if (newGroups(cards, false).isEmpty()) break;
+                hands.add(cards);
+            }
+        } while (hands.size() < 4);
+    }
+
+    static String face(int card) {
+        return card == JOKER ? "★" : RANKS[card % 13] + SUITS.charAt(card / 13);
+    }
+
+    static final class Group implements Serializable {
+        final List<Integer> faces;
+        final boolean run;
+        final int wildFace;
+
+        Group(List<Integer> faces, boolean run, int wildFace) {
+            this.faces = new ArrayList<>(faces);
+            this.run = run;
+            this.wildFace = wildFace;
+        }
+
+        String label() {
+            StringBuilder s = new StringBuilder();
+            for (int card : faces) {
+                if (s.length() > 0) s.append("  ");
+                if (card == wildFace) s.append("★");
+                s.append(face(card));
+            }
+            return s.toString();
+        }
+
+        boolean accepts(int card) {
+            if (card == JOKER || faces.contains(card)) return false;
+            int first = faces.get(0);
+            if (!run) return first % 13 == card % 13;
+            if (first / 13 != card / 13 || faces.size() == 13) return false;
+            int low = first % 13;
+            int next = low + faces.size();
+            return card % 13 == low - 1 || (next <= 13 && card % 13 == next % 13);
+        }
+
+        String extensionGuide(List<Integer> hand) {
+            List<String> ends = new ArrayList<>();
+            boolean full = true;
+            for (int c = 0; c < JOKER; c++) {
+                if (!accepts(c)) continue;
+                full = false;
+                if (hand.contains(c)) ends.add(face(c));
+            }
+            if (full) return "Kelompok penuh. Pilih kelompok lain.";
+            if (ends.isEmpty()) return "Tak ada kartu di tanganmu yang bisa menyambung.";
+            return "Sambung dengan " + ends.get(0) + (ends.size() == 2 ? " atau " + ends.get(1) : "") + ".";
+        }
+    }
+
+    static final class Move {
+        final Group group;
+        final int target;
+        final List<Integer> cards = new ArrayList<>();
+
+        Move(Group group) {
+            this.group = group;
+            target = -1;
+            for (int c : group.faces) cards.add(c == group.wildFace ? JOKER : c);
+            Collections.sort(cards);
+        }
+
+        Move(int target, int card) {
+            this.target = target;
+            group = null;
+            cards.add(card);
+        }
+    }
+
+    private static List<Move> newGroups(List<Integer> hand, boolean sets) {
+        List<Move> moves = new ArrayList<>();
+        for (int suit = 0; suit < 4; suit++) {
+            for (int start = 0; start <= 11; start++) {
+                List<Integer> run = new ArrayList<>();
+                int wild = -1;
+                for (int rank = start; rank <= 13 && run.size() < 13; rank++) {
+                    int card = suit * 13 + rank % 13;
+                    if (!hand.contains(card)) {
+                        if (wild != -1 || !hand.contains(JOKER)) break;
+                        wild = card;
+                    }
+                    run.add(card);
+                    if (run.size() < 3) continue;
+                    moves.add(new Move(new Group(run, true, wild)));
+                    if (wild == -1 && hand.contains(JOKER)) {
+                        for (int replacement : run)
+                            moves.add(new Move(new Group(run, true, replacement)));
+                    }
+                }
+            }
+        }
+        if (sets) {
+            for (int rank = 0; rank < 13; rank++) {
+                for (int omit = -1; omit < 4; omit++) {
+                    List<Integer> same = new ArrayList<>();
+                    for (int suit = 0; suit < 4; suit++) {
+                        if (suit == omit) continue;
+                        int card = suit * 13 + rank;
+                        if (hand.contains(card)) same.add(card);
+                    }
+                    if (same.size() == (omit == -1 ? 4 : 3))
+                        moves.add(new Move(new Group(same, false, -1)));
+                }
+            }
+        }
+        return moves;
+    }
+
+    List<Move> moves() {
+        if (over) return Collections.emptyList();
+        List<Integer> hand = hands.get(turn);
+        List<Move> options = newGroups(hand, opened[turn]);
+        if (opened[turn]) {
+            for (int i = 0; i < table.size(); i++) {
+                for (int card : hand) {
+                    if (table.get(i).accepts(card)) options.add(new Move(i, card));
+                }
+            }
+        }
+        return options;
+    }
+
+    static Move hint(List<Move> options) {
+        Move best = null;
+        for (Move m : options) {
+            if (best == null || m.cards.size() > best.cards.size()
+                    || (m.cards.size() == best.cards.size() && best.cards.contains(JOKER)
+                    && !m.cards.contains(JOKER))) best = m;
+        }
+        return best;
+    }
+
+    String guidance(List<Integer> cards, int target, List<Move> options) {
+        if (target >= 0) {
+            if (cards.size() > 1) return "Sambung hanya satu kartu. Batalkan pilihan lainnya.";
+            return "No. " + (target + 1) + " · " + table.get(target).extensionGuide(hands.get(turn));
+        }
+        if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau sambung satu kartu."
+                : "Buka dengan 3+ kartu berurutan satu lambang.";
+        if (Collections.frequency(cards, JOKER) > 1) return "Gunakan satu joker saja per seri.";
+        for (int card : cards) {
+            if (Collections.frequency(cards, card) > 1) return "Kartu sama persis. Pilih satu " + face(card) + " saja.";
+        }
+        Move closest = null;
+        for (Move move : options) {
+            if (move.group == null || !move.cards.containsAll(cards)) continue;
+            if (closest == null || move.cards.size() < closest.cards.size()
+                    || (move.cards.size() == closest.cards.size() && closest.cards.contains(JOKER)
+                    && !move.cards.contains(JOKER))) closest = move;
+        }
+        if (closest != null) return "Lengkapi menjadi " + closest.group.label();
+        if (cards.size() == 1 && opened[turn])
+            return cards.contains(JOKER) ? "Joker hanya untuk seri baru, bukan sambungan."
+                    : "Kartu ini tidak bisa disambung. Pilih kartu lain.";
+        boolean oneSuit = true, sameRank = true;
+        int first = -1;
+        for (int c : cards) {
+            if (c == JOKER) continue;
+            if (first == -1) first = c;
+            oneSuit &= c / 13 == first / 13;
+            sameRank &= c % 13 == first % 13;
+        }
+        if (!oneSuit && !opened[turn]) return "Pembuka harus berurutan dengan lambang sama.";
+        if (!oneSuit && !sameRank) return "Lambang berbeda? Semua nilai harus sama.";
+        if (!oneSuit && cards.contains(JOKER)) return "Joker tidak bisa dipakai untuk kartu senilai.";
+        if (cards.size() < 3) return "Perlu 3 kartu. Pilihan ini tak bisa dilengkapi dari tanganmu.";
+        return "Urutkan tanpa celah. As hanya di awal atau akhir.";
+    }
+
+    // Only use moves from the current turn. A pass is forced when none exist.
+    void play(Move move) {
+        if (over) return;
+        List<Integer> hand = hands.get(turn);
+        if (move == null) {
+            passes++;
+            last[turn] = "Lewat";
+        } else {
+            passes = 0;
+            opened[turn] = true;
+            for (Integer card : move.cards) hand.remove(card);
+            if (move.target < 0) {
+                table.add(move.group);
+                last[turn] = "+" + move.cards.size() + " kartu";
+            } else {
+                Group g = table.get(move.target);
+                int card = move.cards.get(0);
+                if (g.run && card == g.faces.get(0) - 1) g.faces.add(0, card);
+                else g.faces.add(card);
+                last[turn] = "+" + face(card);
+            }
+        }
+        over = hand.isEmpty() || passes == 4;
+        if (!over) {
+            turn = (turn + 1) % 4;
+            if (turn == 0) round++;
+        }
+    }
+
+    String result() {
+        int min = 21, winner = -1;
+        for (int i = 0; i < 4; i++) {
+            int size = hands.get(i).size();
+            if (size < min) {
+                min = size;
+                winner = i;
+            } else if (size == min) winner = -1;
+        }
+        return winner < 0 ? "Seri!" : NAMES[winner] + " menang!";
+    }
+}
