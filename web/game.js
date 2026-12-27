@@ -220,6 +220,7 @@ function results() {
   const panel = element('div', null, 'panel center');
   const title = t.finished ? 'Peringkat akhir' : 'Hasil ronde ' + t.round;
   panel.append(element('h2', title));
+  panel.append(element('p', 'Ronde ' + t.round + ' · ' + t.result));
   if (!t.scores.length) {
     panel.append(element('p', 'Server lama tidak mengirim semua poin. Peringkat tidak tersedia.'),
       button('Kembali', home, 'gold'));

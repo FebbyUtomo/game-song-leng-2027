@@ -192,6 +192,7 @@ public final class WebServer {
                     List<String> details = new ArrayList<>();
                     for (int i = 0; i < SEATS; i++) details.add(g.hasPoints(i) ? g.pointDetails(i) : "Tidak tersedia");
                     data.put("details", details);
+                    data.put("result", g.result());
                     int[][] scores = s.scores;
                     if (s.rounds == 1 && scores.length == 0) {
                         int[] row = new int[SEATS];
