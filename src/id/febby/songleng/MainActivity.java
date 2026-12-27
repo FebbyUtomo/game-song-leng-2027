@@ -782,7 +782,9 @@ public class MainActivity extends Activity {
         }
         screen.addView(label(game.passes == PLAYERS ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
                 16, MINT), FILL, dp(compact ? 36 : 48));
+        if (room == null) screen.addView(label(TableRecap.offlineRanking(game), 16, IVORY), FILL, AUTO);
         nextPanel();
+        if (room == null) screen.addView(label("Rekap akhir", 18, MINT), FILL, AUTO);
         for (int p = 0; p < PLAYERS; p++) {
             boolean available = game.hasPoints(p);
             String score = "poin tidak tersedia";

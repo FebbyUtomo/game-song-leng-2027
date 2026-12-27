@@ -14,9 +14,15 @@ public class ResultLogTest {
         game.hands.set(0, Arrays.asList(Game.JOKER, 12, 6));
         game.hands.get(1).clear();
         game.bonus[1] = 50;
+        game.hands.set(2, Arrays.asList(2, 3));
+        game.hands.set(3, Arrays.asList(1, 4));
+        game.hands.set(4, Arrays.asList(12, 10));
         game.over = true;
         String result = ResultLog.format(game, false, "2026-12-27 16:00:00");
         check(result.startsWith("2026-12-27 16:00:00 • Luring\n" + game.result()));
+        check(result.contains("Peringkat akhir\n1. Sari · +50 poin\n2. Wira · -7 poin"
+                + "\n2. Nisa · -7 poin\n4. Tono · -20 poin\n5. Raka · -67 poin"
+                + "\n\nRekap akhir\n\nRaka · 3 kartu"));
         check(result.contains("Raka · 3 kartu · -67 poin\n" + game.pointDetails(0)));
         check(result.contains("Sari · 0 kartu · +50 poin\nLENG (+50)"));
         game.bonus[1] = 100;
@@ -31,8 +37,18 @@ public class ResultLogTest {
         game.legacyServer = true;
         String online = ResultLog.format(game, true, "2026-12-27 16:00:00");
         check(online.contains("• Daring"));
+        check(!online.contains("Peringkat akhir"));
         check(online.contains("Wira · 2 kartu · poin tidak tersedia"));
         check(online.contains("Sari · 0 kartu · poin tidak tersedia"));
+        game.legacyServer = false;
+        game.passes = Game.PLAYERS;
+        game.bonus[1] = 0;
+        game.hands.set(1, Arrays.asList(Game.JOKER));
+        game.hands.set(2, Arrays.asList(2, 3));
+        String passed = ResultLog.format(game, false, "2026-12-27 16:00:00");
+        check(passed.contains("Sari menang!"));
+        check(passed.contains("Peringkat akhir\n1. Wira · -7 poin\n1. Nisa · -7 poin"
+                + "\n3. Tono · -20 poin\n4. Sari · -50 poin\n5. Raka · -67 poin"));
         System.out.println("Ringkasan Log dan Bagikan lulus.");
     }
 

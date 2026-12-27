@@ -38,12 +38,16 @@ final class TableRecap {
         for (int p = 0; p < names.length; p++) {
             String[] fields = lines[p + 2].split("\t");
             names[p] = fields[0];
-            standings[p] = p;
             for (int r = 0; r < scores.length; r++) {
                 scores[r][p] = Integer.parseInt(fields[r + 1]);
                 totals[p] += scores[r][p];
             }
         }
+        rank(totals, standings, ranks);
+    }
+
+    private static void rank(int[] totals, Integer[] standings, int[] ranks) {
+        for (int p = 0; p < standings.length; p++) standings[p] = p;
         Arrays.sort(standings, (a, b) -> Integer.compare(totals[b], totals[a]));
         for (int i = 0; i < standings.length; i++) {
             int p = standings[i];
@@ -66,12 +70,30 @@ final class TableRecap {
         return (ranks[standings[1]] == 1 ? "Juara bersama" : "Juara pertandingan") + "\n" + winners;
     }
 
-    String summary() {
+    static String offlineRanking(Game game) {
+        String[] names = new String[Game.PLAYERS];
+        int[] totals = new int[Game.PLAYERS];
+        Integer[] standings = new Integer[Game.PLAYERS];
+        int[] ranks = new int[Game.PLAYERS];
+        for (int p = 0; p < Game.PLAYERS; p++) {
+            names[p] = game.name(p);
+            totals[p] = game.points(p);
+        }
+        rank(totals, standings, ranks);
+        return ranking(names, totals, standings, ranks);
+    }
+
+    private static String ranking(String[] names, int[] totals, Integer[] standings, int[] ranks) {
         StringBuilder text = new StringBuilder("Peringkat akhir");
         for (int p : standings) {
             text.append('\n').append(ranks[p]).append(". ").append(names[p])
                     .append(" · ").append(signed(totals[p])).append(" poin");
         }
+        return text.toString();
+    }
+
+    String summary() {
+        StringBuilder text = new StringBuilder(ranking(names, totals, standings, ranks));
         text.append("\n\nRekap akhir • ").append(scores.length).append(" ronde");
         for (int p = 0; p < names.length; p++) {
             text.append("\n\n").append(names[p]).append(" · Total ").append(signed(totals[p]));
