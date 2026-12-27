@@ -26,8 +26,26 @@ final class ResultLog {
         String previous = log.getString(key, null);
         if (previous != null) return previous;
 
-        String date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date());
-        String result = format(game, online, date);
+        return store(context, key, format(game, online, timestamp()));
+    }
+
+    static String saveTable(Context context, String tableId, String[] names, int[][] scores) {
+        String key = "table:" + tableId;
+        String previous = storage(context).getString(key, null);
+        if (previous != null) return previous;
+        return store(context, key, TableRecap.encode(timestamp(), names, scores));
+    }
+
+    static String tableText(String result) {
+        return new TableRecap(result).summary();
+    }
+
+    private static String timestamp() {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date());
+    }
+
+    private static String store(Context context, String key, String result) {
+        SharedPreferences log = storage(context);
         if (!log.edit().putString(key, result).commit()) {
             // A failed commit still updates the in-memory preferences.
             log.edit().remove(key).apply();
@@ -71,16 +89,28 @@ final class ResultLog {
             }
             dialog.setItems(labels, (d, i) -> {
                 String result = results.get(i);
-                new AlertDialog.Builder(activity).setTitle("Hasil permainan").setMessage(result)
+                boolean table = TableRecap.isTable(result);
+                AlertDialog.Builder detailDialog = new AlertDialog.Builder(activity)
+                        .setTitle(table ? "Rekap akhir" : "Hasil permainan")
+                        .setMessage(table ? tableText(result) : result)
                         .setNegativeButton("Kembali", (detail, which) -> show(activity))
-                        .setPositiveButton("Bagikan", (detail, which) -> share(activity, result))
-                        .show();
+                        .setPositiveButton("Bagikan", (detail, which) -> share(activity, result));
+                if (table) detailDialog.setNeutralButton("Simpan", (detail, which) -> saveImage(activity, result));
+                detailDialog.show();
             });
         }
         dialog.show();
     }
 
+    static void saveImage(Activity activity, String result) {
+        RecapActivity.open(activity, result, false);
+    }
+
     static void share(Activity activity, String result) {
+        if (TableRecap.isTable(result)) {
+            RecapActivity.open(activity, result, true);
+            return;
+        }
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, "SONG LENG\n" + result);
         try {
