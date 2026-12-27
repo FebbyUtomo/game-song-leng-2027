@@ -145,6 +145,18 @@ public final class WebServer {
         }
     }
 
+    static boolean fullRun(Game game, Game.Group group) {
+        return game.expandedExtensions && group.run && group.faces.size() >= Game.MAX_RUN;
+    }
+
+    static String jokerPlacement(Game game, Game.Move move) {
+        if (move.target < 0 || !move.extended.run) return "";
+        Game.Group original = game.table.get(move.target);
+        return move.extended.jokers.keySet().stream()
+                .filter(face -> !original.jokers.containsKey(face))
+                .map(Game::face).collect(Collectors.joining(" + "));
+    }
+
     private final class Table {
         final String id = UUID.randomUUID().toString();
         volatile long lastSeen = System.currentTimeMillis();
@@ -212,8 +224,9 @@ public final class WebServer {
                 } else if (g.turn == s.seat) {
                     List<Game.Move> options = g.moves();
                     data.put("hint", options.indexOf(Game.hint(options)));
+                    data.put("fullRuns", g.table.stream().map(group -> fullRun(g, group)).toList());
                     data.put("moves", options.stream().map(m -> Map.of("cards", m.cards, "target", m.target,
-                            "label", m.target < 0 ? m.groups.stream().map(Game.Group::label)
+                            "joker", jokerPlacement(g, m), "label", m.target < 0 ? m.groups.stream().map(Game.Group::label)
                             .collect(Collectors.joining(" / ")) : m.extended.label())).toList());
                 }
             }

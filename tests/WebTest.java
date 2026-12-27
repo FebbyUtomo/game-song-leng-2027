@@ -60,7 +60,24 @@ public final class WebTest {
         send(web, guest, "leave");
     }
 
+    private static void extensionHints() {
+        Game g = new Game(Game.NAMES, "test");
+        g.opened[0] = true;
+        g.hands.add(List.of(Game.JOKER));
+        g.table.add(new Game.Group(List.of(17,18,19), true, -1));
+        Set<String> choices = new HashSet<>();
+        for (Game.Move move : g.moves()) choices.add(WebServer.jokerPlacement(g, move));
+        if (!choices.equals(Set.of("4♥", "8♥"))) throw new AssertionError(choices);
+        Game.Group run = new Game.Group(List.of(17,18,19,20,21), true, -1);
+        Game.Group set = new Game.Group(List.of(4,17,30,43,4), false, -1);
+        if (!WebServer.fullRun(g, run) || WebServer.fullRun(g, set))
+            throw new AssertionError("Incorrect run limit");
+        g.expandedExtensions = false;
+        if (WebServer.fullRun(g, run)) throw new AssertionError("Legacy run incorrectly capped");
+    }
+
     public static void main(String[] args) throws Exception {
+        extensionHints();
         RoomServer rooms = new RoomServer(new InetSocketAddress("127.0.0.1", 0));
         try {
             String server = "http://127.0.0.1:" + rooms.start();

@@ -240,7 +240,10 @@ function update() {
     const valid = matches();
     $('play').disabled = !valid.length;
     $('play').textContent = target < 0 ? 'Turunkan' : 'Sambung';
-    if (valid.length) text = (target < 0 ? 'Siap: ' : 'Kelompok ' + (target+1) + ': ') + valid[0].label;
+    const placements = [...new Set(valid.map(move => move.joker).filter(Boolean))];
+    if (table.fullRuns[target]) text = 'Seri penuh (maksimal 5 kartu). Pilih kelompok lain.';
+    else if (placements.length > 1) text = 'Kelompok ' + (target+1) + ' · Joker bisa menjadi ' + placements.join(' atau ') + '.';
+    else if (valid.length) text = (target < 0 ? 'Siap: ' : 'Kelompok ' + (target+1) + ': ') + valid[0].label;
     else if (target >= 0) text = 'Kelompok ' + (target+1) + ' · Pilih kartu yang cocok untuk menyambung.';
     else if (!table.opened) text = 'Buka dengan 3–5 kartu berurutan satu lambang.';
     else text = 'Buat seri, kelompok senilai, atau ketuk kelompok untuk menyambung.';
