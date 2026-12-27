@@ -23,6 +23,7 @@ function notice(message) {
   $('notice').textContent = message;
 }
 function home() {
+  document.body.classList.remove('playing');
   storage('sessionStorage', 'table', '');
   table = null;
   $('desk').hidden = $('leave').hidden = true;
@@ -92,6 +93,7 @@ async function send(op, extra = {}) {
 
 function render() {
   const t = table;
+  document.body.classList.toggle('playing', !!t.match && !t.over);
   $('home').hidden = true;
   $('desk').hidden = $('leave').hidden = false;
   $('status').textContent = t.code ? 'RUANG ' + t.code : 'KOMPUTER';
@@ -131,7 +133,7 @@ function render() {
     for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
     felt.append(row);
   });
-  if (!t.expanded) $('desk').append(element('p','Server lama: sambung satu kartu saja.'));
+  if (!t.expanded) heading.append(element('small','Server lama: sambung 1 kartu'));
   const rack = element('div', null, 'rack');
   const line = element('div', null, 'row');
   const guidance = element('p');
@@ -174,7 +176,13 @@ function hint() {
   selected.clear();
   for (const card of move.cards) selected.add(table.hand.findIndex((v,i) => v === card && !selected.has(i)));
   update();
-  document.querySelector('.group.selected')?.scrollIntoView({block:'center'});
+  const row = document.querySelector('.group.selected');
+  if (row) {
+    const felt = row.parentElement;
+    if (felt.scrollHeight > felt.clientHeight) {
+      felt.scrollTop = row.offsetTop - (felt.clientHeight - row.offsetHeight) / 2;
+    } else row.scrollIntoView({block:'center'});
+  }
 }
 function matches() {
   const cards = [...selected].map(i => table.hand[i]).sort((a,b) => a-b).join();
