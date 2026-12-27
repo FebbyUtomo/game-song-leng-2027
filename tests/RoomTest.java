@@ -191,6 +191,7 @@ public final class RoomTest {
             Game result = view(game, seat);
             check(result.over && result.bonus[3] == expected && result.points(3) == expected);
             check(result.table.size() == game.table.size());
+            check(result.table.get(0).jokers.equals(game.table.get(0).jokers));
             check(result.pointDetails(3).equals(game.pointDetails(3)));
         }
     }
@@ -198,6 +199,7 @@ public final class RoomTest {
     public static void main(String[] args) throws Exception {
         bonus(50, 4);
         bonus(50, 4, 5);
+        bonus(50, Game.JOKER, Game.WILD_ACE);
         bonus(100, 1, 2, 3);
         bonus(100, 9, 22, 35);
         bonus(150, 1, 2, 3, 4, 1, 2, 3, 4, 14, 15, 16, 27, 28, 29, 9, 22, 35, 40, 42, Game.JOKER);

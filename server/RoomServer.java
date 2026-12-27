@@ -83,7 +83,7 @@ public final class RoomServer {
                 DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
                 if (in.readUnsignedByte() != VERSION) throw new Rejected("Versi aplikasi berbeda.");
                 request(clientAddress(exchange), in.readUnsignedByte(), in.readUTF(), in.readUTF(), in.readUTF(),
-                        in.readInt(), in.readInt(), in.read() == 1, in.read() == 1, out);
+                        in.readInt(), in.readInt(), in.read() == 1, in.read() == EXTENSION_RULES, out);
             } catch (Rejected e) {
                 out.writeUTF(e.getMessage());
             } catch (EOFException | UTFDataFormatException e) {
@@ -243,7 +243,7 @@ public final class RoomServer {
             out.writeUTF(room.tableId);
             out.writeByte(room.scores.size());
             for (int[] row : room.scores) for (int points : row) out.writeInt(points);
-            out.writeBoolean(room.expandedExtensions);
+            out.writeByte(room.expandedExtensions ? EXTENSION_RULES : 0);
         }
     }
 

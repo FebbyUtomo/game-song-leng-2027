@@ -28,7 +28,7 @@ public class GameTest {
         check(deal(12, 0, 1).moves().isEmpty());
         check(deal(11, 12, 13).moves().isEmpty());
         check(deal(0, 1, 1).moves().isEmpty());
-        check(deal(0, 2, JOKER).moves().get(0).group.wildFace == 1);
+        check(deal(0, 2, JOKER).moves().get(0).group.physical(1) == JOKER);
         Game spare = deal(4, 5, 6, JOKER);
         for (Move move : spare.moves()) {
             if (move.cards.equals(Arrays.asList(4, 6, JOKER))) {
@@ -37,13 +37,13 @@ public class GameTest {
             }
         }
         check(spare.hands.get(0).equals(Collections.singletonList(5)));
-        check(spare.table.get(0).wildFace == 5);
+        check(spare.table.get(0).physical(5) == JOKER);
         Set<Integer> placements = new HashSet<>();
-        for (Move move : deal(4, 5, JOKER).moves()) placements.add(move.group.wildFace);
+        for (Move move : deal(4, 5, JOKER).moves()) placements.addAll(move.group.jokers.keySet());
         check(placements.equals(new HashSet<>(Arrays.asList(3, 6))));
         check(deal(0, JOKER, JOKER).moves().isEmpty());
         Group g = new Group(Arrays.asList(9,10,11), true, -1);
-        check(g.accepts(8) && g.accepts(12) && !g.accepts(13) && !g.accepts(JOKER));
+        check(g.accepts(8) && g.accepts(12) && !g.accepts(13) && g.accepts(JOKER));
         Group high = new Group(Arrays.asList(11,12,0), true, -1);
         check(!high.accepts(1) && high.accepts(10));
         Group set = new Group(Arrays.asList(1,14,27), false, -1);
@@ -73,10 +73,32 @@ public class GameTest {
         }
         for (Game invalid : Arrays.asList(onTable(true, middle, 7, 9),
                 onTable(true, middle, 7, 7), onTable(true, middle, 7, 21),
-                onTable(true, middle, 3, WILD_ACE), onTable(true, middle, 7, JOKER),
                 onTable(true, Arrays.asList(23, 24, 25), 13, 14)))
             for (Move m : invalid.moves()) check(m.target < 0 || m.cards.size() == 1);
 
+        Game full = onTable(true, Arrays.asList(3, 4, 5, 6, 7), 2, 8, JOKER);
+        check(full.moves().isEmpty() && !full.table.get(0).accepts(JOKER));
+        full.expandedExtensions = false;
+        check(full.moves().size() == 2);
+        Game four = onTable(true, Arrays.asList(3, 4, 5, 6), 7, 8);
+        check(hint(four.moves()).cards.size() == 1);
+        for (Move m : deal(1, 2, 3, 4, 5, 6).moves()) check(m.cards.size() <= 5);
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            Game either = onTable(true, middle, joker);
+            List<Move> moves = either.moves();
+            check(moves.size() == 2);
+            check(moves.get(0).extended.physical(7) == joker && moves.get(1).extended.physical(3) == joker);
+            Game kings = onTable(false, Arrays.asList(12, 25, 38), joker);
+            kings.play(hint(kings.moves()));
+            check(kings.points(0) == 50 && kings.table.get(0).faces.get(3) == joker);
+            Game pair = onTable(true, middle, 8, joker);
+            pair.play(hint(pair.moves()));
+            check(pair.over && pair.table.get(0).physical(7) == joker);
+        }
+        Game wild = onTable(true, middle, JOKER, JOKER);
+        wild.table.get(0).jokers.put(5, WILD_ACE);
+        wild.play(hint(wild.moves()));
+        check(wild.over && wild.table.get(0).jokers.size() == 3);
         Game three = onTable(true, middle, 7, 8, 9);
         for (Move m : three.moves()) check(m.target < 0 || m.cards.size() <= 2);
         three.play(hint(three.moves()));
@@ -156,6 +178,7 @@ public class GameTest {
         check(game.guidance(Arrays.asList(5, 5), -1, game.moves()).contains("sama persis"));
         check(game.guidance(Arrays.asList(5, 18), -1, game.moves()).contains("Pembuka"));
         check(game.guidance(Arrays.asList(JOKER, JOKER), -1, game.moves()).contains("satu joker"));
+        game.hands.get(0).removeAll(Collections.singleton(JOKER));
         game.opened[0] = true;
         game.table.add(new Group(Arrays.asList(11, 12, 0), true, -1));
         check(game.guidance(Arrays.asList(3), 0, game.moves()).contains("Tak ada kartu"));
@@ -242,15 +265,15 @@ public class GameTest {
             int[] left = counts.clone();
             for (List<Integer> hand : game.hands) for (int card : hand) left[card]--;
             for (Group group : game.table) {
-                if (group.run) check(new HashSet<>(group.faces).size() == group.faces.size());
+                if (group.run) check(group.faces.size() <= MAX_RUN && new HashSet<>(group.faces).size() == group.faces.size());
                 for (int i = 0; i < group.faces.size(); i++) {
                     int card = group.faces.get(i);
-                    left[card == group.wildFace ? group.wildCard : card]--;
+                    left[group.physical(card)]--;
                     int first = group.faces.get(0);
                     if (group.run) {
                         check(first / 13 == card / 13);
                         check(first % 13 + i <= 13 && (first + i) % 13 == card % 13);
-                    } else check(first % 13 == card % 13);
+                    } else check(card >= JOKER || first % 13 == card % 13);
                 }
             }
             check(Arrays.equals(left, new int[54]));
@@ -270,8 +293,8 @@ public class GameTest {
         check(named.result().equals("Eka menang!"));
         Game ace = deal(14, 16, WILD_ACE);
         ace.play(hint(ace.moves()));
-        check(ace.over && ace.table.get(0).wildFace == 15);
-        check(!ace.table.get(0).accepts(WILD_ACE));
+        check(ace.over && ace.table.get(0).physical(15) == WILD_ACE);
+        check(ace.table.get(0).accepts(WILD_ACE));
         Game passes = deal(1, 2);
         for (int i = 0; i < PLAYERS; i++) {
             passes.hands.set(i, new ArrayList<>(i == 4 ? Arrays.asList(1) : Arrays.asList(1, 2)));
