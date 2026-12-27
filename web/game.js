@@ -34,20 +34,30 @@ function home() {
 function mode(online) {
   $('solo').setAttribute('aria-pressed', !online);
   $('online').setAttribute('aria-pressed', online);
-  $('room').hidden = $('join').hidden = !online;
+  $('room').hidden = $('join').hidden = $('address').hidden = !online;
   $('begin').value = online ? 'create' : 'solo';
   $('begin').textContent = online ? 'Buat ruang' : 'Mulai bermain';
   $('info').textContent = online
-    ? 'Gunakan nomor 8 digit yang sama dengan pemain Android di song-leng.onrender.com. Ronde mengikuti pembuat ruang.'
+    ? 'Isi nomor 8 digit lalu tekan Enter untuk bergabung. Ronde mengikuti pembuat ruang.'
     : 'Kamu akan bermain melawan empat pemain komputer.';
   notice('');
 }
+fetch('/server').then(response => {
+  if (!response.ok) throw Error();
+  return response.text();
+}).then(address => {
+  $('address').textContent = 'Server Android: ' + address;
+}).catch(() => {
+  $('address').textContent = 'Gunakan server yang sama dengan pemain Android.';
+});
 $('solo').onclick = () => mode(false);
 $('online').onclick = () => mode(true);
 for (let n = 3; n <= 10; n++) $('setup').elements.rounds.add(new Option(n + ' ronde', n, n === 5, n === 5));
 $('setup').onsubmit = event => {
   event.preventDefault();
-  send(event.submitter?.value || $('begin').value, Object.fromEntries(new FormData($('setup'))));
+  const fields = Object.fromEntries(new FormData($('setup')));
+  const action = !$('room').hidden && fields.code.trim() ? 'join' : $('begin').value;
+  send(event.submitter?.value || action, fields);
 };
 $('leave').onclick = () => {
   if (table.finished) return home();

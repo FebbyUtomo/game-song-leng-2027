@@ -24,7 +24,7 @@ public final class WebServer {
     }
 
     public static void main(String[] args) throws IOException {
-        var app = new WebServer("https://song-leng.onrender.com");
+        var app = new WebServer(System.getProperty("room.server", "https://song-leng.onrender.com"));
         var http = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("web.port", 8170)), 32);
         http.createContext("/", app::handle);
         http.setExecutor(Executors.newFixedThreadPool(8));
@@ -61,6 +61,9 @@ public final class WebServer {
                     reply = json(Map.of("error", "Server online belum terhubung. Coba lagi sebentar."));
                 }
                 data = reply.getBytes(UTF_8);
+            } else if (path.equals("/server")) {
+                request.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+                data = upstream.getBytes(UTF_8);
             } else {
                 String type = switch (path) {
                     case "/" -> "text/html";

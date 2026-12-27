@@ -20,12 +20,15 @@
       <div class="tag">5 PEMAIN &nbsp; ◆ &nbsp; 2 DEK &nbsp; ◆ &nbsp; 20 KARTU</div>
     </div>
     <form id="setup" class="panel">
+      <!-- Implicit submit (Enter) chooses an action from the room number. -->
+      <button type="submit" hidden></button>
       <h2>Pilih meja</h2>
       <nav><button type="button" id="solo" aria-pressed="true">Lawan komputer</button><button type="button" id="online" aria-pressed="false">Main online</button></nav>
       <label>Nama pemain<input name="player" required maxlength="14" autocomplete="nickname" placeholder="Masukkan namamu"></label>
       <label id="room" hidden>Nomor ruang<input name="code" inputmode="numeric" maxlength="8" placeholder="Kosongkan untuk nomor otomatis"></label>
       <label>Jumlah ronde <select name="rounds"></select></label>
       <p id="info">Kamu akan bermain melawan empat pemain komputer.</p>
+      <p id="address" hidden></p>
       <div class="actions"><button class="gold" id="begin" value="solo">Mulai bermain</button><button id="join" value="join" hidden>Gabung</button></div>
     </form>
     <details><summary>Cara bermain</summary>

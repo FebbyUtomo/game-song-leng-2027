@@ -115,6 +115,8 @@ java -cp build/web id.febby.songleng.WebServer
 
 Buka http://127.0.0.1:8170 atau gunakan pratinjau privat terautentikasi ke port itu. Jangan buka langsung ke internet. Tidak ada perubahan pada layanan Render atau proses pembuatan APK. Mode komputer dijalankan oleh proses Java lokal. Nama terkunci selama bermain. Pilih kartu, lalu **Turunkan**; untuk menyambung pilih juga kelompok tujuan. **Petunjuk** hanya memilih kartu, bukan memainkan langkah.
 
+Untuk pengujian lokal, jalankan RoomServer pada port 8080 dan gunakan `java -Droom.server=http://127.0.0.1:8080 -Dweb.port=8170 -cp build/web id.febby.songleng.WebServer`. Alamat server tampil di formulir; jangan menyertakan kredensial. Di mode online, Enter dengan nomor terisi berarti **Gabung**, sedangkan tombol **Buat ruang** tetap dapat membuat nomor khusus.
+
 Untuk bermain bersama Android v1.10-uji3, pilih **Main online**. Web memakai protokol APK melalui server web ke https://song-leng.onrender.com. Pastikan APK memakai alamat yang sama dan versi server mendukung aturan yang diinginkan. Gunakan nomor ruang 8 digit dan lima nama berbeda. Pembuat ruang memulai saat semua terhubung. Jika layanan tidur, tunggu sekitar satu menit dan coba lagi.
 
 Tetap buka tab selama bermain. ID sesi disimpan di tab; sesi lokal hilang setelah satu jam tidak aktif atau saat server web dimulai ulang. Log 20 hasil terakhir disimpan di peramban jika penyimpanan diizinkan; pilih **Simpan PNG** di akhir untuk membagikan rekap. Jangan pakai nama sensitif di perangkat bersama.
