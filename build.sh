@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 sdk=${ANDROID_HOME:-$HOME/android}
-bin="$sdk/build-tools/35.0.0"
-api="$sdk/platforms/android-35/android.jar"
+bin="$sdk/build-tools/36.0.0"
+api="$sdk/platforms/android-36/android.jar"
 out=build
 mkdir -p "$out"/{classes,dex}
 javac --release 8 -encoding UTF-8 -cp "$api" -d "$out/classes" src/id/febby/songleng/*.java

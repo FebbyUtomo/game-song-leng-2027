@@ -15,7 +15,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah:
 
 ## Membuat APK uji
 
-Gunakan JDK 17, zip, Android SDK Platform 35 dan Build Tools 35.0.0. Atur ANDROID_HOME jika SDK bukan di ~/android. Tidak perlu Gradle atau pustaka eksternal.
+Gunakan JDK 17, zip, Android SDK Platform 36 dan Build Tools 36.0.0. Atur ANDROID_HOME jika SDK bukan di ~/android. Tidak perlu Gradle atau pustaka eksternal.
 
 ```sh
 ./build.sh
