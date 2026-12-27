@@ -103,3 +103,25 @@ mkdir -p build/tests
 javac --release 8 -encoding UTF-8 -cp "$cp" -d build/tests tests/ResultLogTest.java
 java -cp "$cp:build/tests" id.febby.songleng.ResultLogTest
 ```
+
+### Pratinjau web privat (JDK 17)
+
+Dari akar repositori:
+
+```sh
+javac -encoding UTF-8 -d build/web src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java web/WebServer.java
+java -cp build/web id.febby.songleng.WebServer
+```
+
+Buka http://127.0.0.1:8170 atau gunakan pratinjau privat terautentikasi ke port itu. Jangan buka langsung ke internet. Tidak ada perubahan pada layanan Render atau proses pembuatan APK. Mode komputer dijalankan oleh proses Java lokal. Nama terkunci selama bermain. Pilih kartu, lalu **Turunkan**; untuk menyambung pilih juga kelompok tujuan. **Petunjuk** hanya memilih kartu, bukan memainkan langkah.
+
+Untuk bermain bersama Android v1.10-uji3, pilih **Main online**. Web memakai protokol APK melalui server web ke https://song-leng.onrender.com. Pastikan APK memakai alamat yang sama dan versi server mendukung aturan yang diinginkan. Gunakan nomor ruang 8 digit dan lima nama berbeda. Pembuat ruang memulai saat semua terhubung. Jika layanan tidur, tunggu sekitar satu menit dan coba lagi.
+
+Tetap buka tab selama bermain. ID sesi disimpan di tab; sesi lokal hilang setelah satu jam tidak aktif atau saat server web dimulai ulang. Log 20 hasil terakhir disimpan di peramban jika penyimpanan diizinkan; pilih **Simpan PNG** di akhir untuk membagikan rekap. Jangan pakai nama sensitif di perangkat bersama.
+
+Uji tanpa menghubungi Render, setelah kompilasi di atas:
+
+```sh
+javac -encoding UTF-8 -cp build/web -d build/web server/RoomServer.java tests/WebTest.java
+java -cp build/web id.febby.songleng.WebTest
+```

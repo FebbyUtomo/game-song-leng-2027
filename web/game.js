@@ -1,0 +1,269 @@
+'use strict';
+const $ = id => document.getElementById(id);
+let table, busy = false, timer, target = -1, selected = new Set(), byRank = false;
+function element(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function button(text, action, cls) {
+  const node = element('button', text, cls);
+  node.onclick = action;
+  return node;
+}
+function storage(store, key, value) {
+  try {
+    if (value === undefined) return window[store].getItem(key);
+    window[store].setItem(key, value);
+  } catch { return null; }
+}
+function notice(message) {
+  $('notice').hidden = !message;
+  $('notice').textContent = message;
+}
+function home() {
+  storage('sessionStorage', 'table', '');
+  table = null;
+  $('desk').hidden = $('leave').hidden = true;
+  $('home').hidden = false;
+  $('status').textContent = 'MEJA PRIVAT';
+  showHistory();
+}
+function mode(online) {
+  $('solo').setAttribute('aria-pressed', !online);
+  $('online').setAttribute('aria-pressed', online);
+  $('room').hidden = $('join').hidden = !online;
+  $('begin').value = online ? 'create' : 'solo';
+  $('begin').textContent = online ? 'Buat ruang' : 'Mulai bermain';
+  $('info').textContent = online
+    ? 'Gunakan nomor 8 digit yang sama dengan pemain Android di song-leng.onrender.com. Ronde mengikuti pembuat ruang.'
+    : 'Kamu akan bermain melawan empat pemain komputer.';
+  notice('');
+}
+$('solo').onclick = () => mode(false);
+$('online').onclick = () => mode(true);
+for (let n = 3; n <= 10; n++) $('setup').elements.rounds.add(new Option(n + ' ronde', n, n === 5, n === 5));
+$('setup').onsubmit = event => {
+  event.preventDefault();
+  send(event.submitter?.value || $('begin').value, Object.fromEntries(new FormData($('setup'))));
+};
+$('leave').onclick = () => {
+  if (table.finished) return home();
+  if (confirm(table.code ? 'Keluar bisa menutup ruang untuk semua pemain. Lanjutkan?' : 'Tinggalkan pertandingan ini?')) send('leave');
+};
+
+async function send(op, extra = {}) {
+  if (busy) return;
+  clearTimeout(timer);
+  busy = true;
+  if (op !== 'poll') notice('Menghubungkan…');
+  try {
+    const response = await fetch('/game', {
+      method:'POST', headers:{'X-Song-Leng':'1'},
+      body:new URLSearchParams({op, id:table?.id || '', revision:table?.revision ?? -1, ...extra})
+    });
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    notice(data.error || '');
+    if (data.closed || data.error === 'Sesi berakhir.') {
+      home();
+      if (op !== 'leave') notice('Sesi berakhir. Silakan masuk kembali.');
+    } else if (data.id) {
+      table = data;
+      storage('sessionStorage', 'table', data.id);
+      selected.clear();
+      target = -1;
+      $('picker').close();
+      render();
+    } else if (data.error && !table) {
+      home();
+    }
+  } catch {
+    notice('Tidak dapat terhubung. Periksa jaringan dan coba lagi.');
+  } finally {
+    busy = false;
+    if (table?.code && !table.finished) timer = setTimeout(() => send('poll'), 1800);
+  }
+}
+
+function render() {
+  const t = table;
+  $('home').hidden = true;
+  $('desk').hidden = $('leave').hidden = false;
+  $('status').textContent = t.code ? 'RUANG ' + t.code : 'KOMPUTER';
+  $('desk').replaceChildren();
+  if (!t.match) {
+    const lobby = element('div', null, 'panel center');
+    lobby.append(element('h2', 'Ruang ' + t.code), element('p', t.rounds + ' ronde · Bagikan nomor ruang ke empat teman.'));
+    t.names.forEach((name,i) => lobby.append(element('div', (i+1) + '. ' + (name || 'Menunggu…') + (i === t.seat ? ' (kamu)' : ''), 'row')));
+    const start = button('Mulai permainan', () => send('start'), 'gold');
+    start.disabled = !t.names.every(Boolean);
+    const actions = element('div', null, 'actions');
+    actions.append(t.seat === 0 ? start : element('p', 'Menunggu pembuat ruang memulai permainan.'));
+    lobby.append(actions);
+    $('desk').append(lobby);
+    return;
+  }
+  if (t.over) return results();
+  const heading = element('div', null, 'row');
+  heading.append(element('h3', 'Ronde ' + t.round + ' / ' + t.rounds),
+    element('h3', t.moves ? 'Giliranmu' : 'Giliran ' + t.names[t.turn]));
+  const players = element('div', null, 'players');
+  t.names.forEach((name, i) => {
+    const seat = element('div', i === t.seat ? 'Kamu' : name, 'player' + (i === t.turn ? ' active' : ''));
+    seat.title = name;
+    seat.append(element('small', t.sizes[i] + ' kartu'), element('small', t.last[i]));
+    players.append(seat);
+  });
+  const felt = element('div', null, 'felt');
+  if (!t.groups.length) felt.append(element('div', '♠  ♥  ♣  ♦  ·  Meja kosong', 'empty'));
+  t.groups.forEach((group,i) => {
+    const row = button('', () => {
+      if (!t.moves || !t.opened) return;
+      target = target === i ? -1 : i;
+      update();
+    }, 'group');
+    row.append(element('b', i+1));
+    for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
+    felt.append(row);
+  });
+  if (!t.expanded) $('desk').append(element('p','Server lama: sambung satu kartu saja.'));
+  const rack = element('div', null, 'rack');
+  const line = element('div', null, 'row');
+  const guidance = element('p');
+  guidance.id = 'guidance';
+  line.append(element('strong', 'Kartu ' + t.names[t.seat]), button(byRank ? 'Urut lambang' : 'Urut angka', () => {
+    byRank = !byRank;
+    render();
+  }));
+  const hand = element('div', null, 'hand');
+  const cards = t.hand.map((value,i) => ({value,i}));
+  if (byRank) cards.sort((a,b) => rank(a.value) - rank(b.value));
+  for (const {value,i} of cards) {
+    const face = value === 52 ? '★' : value === 53 ? 'A♠★' :
+      'A 2 3 4 5 6 7 8 9 10 J Q K'.split(' ')[value%13] + '♠♥♣♦'[Math.floor(value/13)];
+    const card = button(face.slice(0,-1), () => {
+      if (!t.moves) return;
+      if (selected.has(i)) selected.delete(i); else selected.add(i);
+      update();
+    }, 'face ' + color(face));
+    card.append(element('span', face.slice(-1)));
+    card.dataset.index = i;
+    card.setAttribute('aria-label', face);
+    hand.append(card);
+  }
+  const actions = element('div', null, 'actions');
+  if (t.moves?.length) {
+    const play = button('Turunkan', choose, 'gold');
+    play.id = 'play';
+    actions.append(button('Batal', () => { selected.clear(); target = -1; update(); }), button('Petunjuk', hint), play);
+  } else if (t.moves) actions.append(button('Lewat', () => send('play'), 'gold'));
+  rack.append(line, guidance, hand, actions);
+  $('desk').append(heading, players, felt, rack);
+  update();
+}
+function rank(c) { return c >= 52 ? c : c % 13; }
+function color(face) { return face.includes('★') ? 'wild' : /[♥♦]/.test(face) ? 'red' : ''; }
+function hint() {
+  const move = table.moves[table.hint];
+  target = move.target;
+  selected.clear();
+  for (const card of move.cards) selected.add(table.hand.findIndex((v,i) => v === card && !selected.has(i)));
+  update();
+  document.querySelector('.group.selected')?.scrollIntoView({block:'center'});
+}
+function matches() {
+  const cards = [...selected].map(i => table.hand[i]).sort((a,b) => a-b).join();
+  return table.moves.filter(m => m.target === target && m.cards.join() === cards);
+}
+function update() {
+  document.querySelectorAll('.face').forEach(node => {
+    const on = selected.has(Number(node.dataset.index));
+    node.classList.toggle('selected', on);
+    node.setAttribute('aria-pressed', on);
+  });
+  document.querySelectorAll('.group').forEach((node,i) => node.classList.toggle('selected', i === target));
+  let text;
+  if (!table.moves) text = 'Menunggu giliranmu…';
+  else if (!table.moves.length) text = 'Tidak ada langkah. Lewat hingga ronde berikutnya.';
+  else {
+    const valid = matches();
+    $('play').disabled = !valid.length;
+    $('play').textContent = target < 0 ? 'Turunkan' : 'Sambung';
+    if (valid.length) text = (target < 0 ? 'Siap: ' : 'Kelompok ' + (target+1) + ': ') + valid[0].label;
+    else if (target >= 0) text = 'Kelompok ' + (target+1) + ' · Pilih kartu yang cocok untuk menyambung.';
+    else if (!table.opened) text = 'Buka dengan 3–5 kartu berurutan satu lambang.';
+    else text = 'Buat seri, kelompok senilai, atau ketuk kelompok untuk menyambung.';
+  }
+  $('guidance').textContent = text;
+}
+function choose() {
+  const choices = [...new Map(matches().map(m => [m.label,m])).values()];
+  function submit(move) {
+    $('picker').close();
+    send('play', {move:table.moves.indexOf(move)});
+  }
+  if (choices.length === 1) return submit(choices[0]);
+  $('choices').replaceChildren(...choices.map(m => button(m.label, () => submit(m))));
+  $('picker').showModal();
+}
+
+function historyRows() { return JSON.parse(storage('localStorage','songLog') || '[]'); }
+function showHistory() {
+  const rows = historyRows();
+  $('history').replaceChildren(...rows.map(r => element('pre', r.text)));
+  if (!rows.length) $('history').textContent = 'Belum ada pertandingan selesai.';
+}
+function results() {
+  const t = table;
+  const panel = element('div', null, 'panel center');
+  const title = t.finished ? 'Peringkat akhir' : 'Hasil ronde ' + t.round;
+  panel.append(element('h2', title));
+  const ranking = t.names.map((name,i) => ({name, i, total:t.scores.reduce((sum,row) => sum+row[i],0)}))
+    .sort((a,b) => b.total-a.total);
+  let rank;
+  const lines = ['SONG LENG · ' + title];
+  ranking.forEach(({name,total},i) => {
+    if (!i || total !== ranking[i-1].total) rank = i+1;
+    const line = rank + '. ' + name + '   ' + total;
+    lines.push(line);
+    panel.append(element('div', line, 'row'));
+  });
+  const recap = ['Rekap per ronde', ...ranking.map(({name,i}) => name + ': ' + t.scores.map(row => row[i]).join(' · '))];
+  panel.append(element('pre', recap.join('\n')));
+  const details = element('details');
+  details.append(element('summary','Rincian poin ronde ' + t.round));
+  t.details.forEach((detail,i) => details.append(element('p', t.names[i] + ': ' + detail)));
+  panel.append(details);
+  const actions = element('div', null, 'actions');
+  if (t.finished) {
+    const text = [...lines, '', ...recap].join('\n');
+    const log = historyRows().filter(row => row.id !== t.match);
+    storage('localStorage','songLog', JSON.stringify([{id:t.match,text},...log].slice(0,20)));
+    actions.append(button('Simpan PNG', () => saveImage(text)), button('Kembali', home, 'gold'));
+  } else if (t.code) actions.append(element('p','Ronde berikutnya dimulai otomatis dalam sekitar 15 detik.'));
+  else actions.append(button('Ronde berikutnya', () => send('next'), 'gold'));
+  panel.append(actions);
+  $('desk').append(panel);
+}
+function saveImage(text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1360;
+  canvas.height = 840;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#092729';
+  ctx.fillRect(0,0,1360,840);
+  ctx.font = 'bold 34px system-ui';
+  text.split('\n').forEach((line,i) => {
+    ctx.fillStyle = i === 0 || i === 7 ? '#ffda89' : '#fffaf0';
+    ctx.fillText(line,50,70+i*58,1260);
+  });
+  const link = element('a');
+  link.download = 'song-leng.png';
+  link.href = canvas.toDataURL();
+  link.click();
+}
+showHistory();
+const saved = storage('sessionStorage','table');
+if (saved) send('poll', {id:saved});
