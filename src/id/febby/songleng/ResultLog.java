@@ -45,7 +45,7 @@ final class ResultLog {
         for (int p = 0; p < Game.PLAYERS; p++) {
             List<Integer> hand = game.hands.get(p);
             text.append("\n\n").append(game.name(p)).append(" · ").append(hand.size()).append(" kartu · ");
-            if (hand.contains(-1)) {
+            if (!game.hasPoints(p)) {
                 text.append("poin tidak tersedia");
             } else {
                 text.append(game.points(p)).append(" poin\n").append(game.pointDetails(p));

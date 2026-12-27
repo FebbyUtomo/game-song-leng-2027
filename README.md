@@ -14,7 +14,9 @@ APK tidak menyertakan layanan publik. Setelah server di bawah dihosting:
 2. **Bagikan undangan** ke empat teman. Masing-masing memasukkan alamat server yang sama, nama berbeda dan kode delapan karakter, lalu **Gabung**. Jangan bagikan kode di tempat umum.
 3. Setelah lima orang terhubung termasuk pembuat, pembuat memilih **Mulai permainan**. Nama terkunci sejak masuk. Server membagikan kartu dan memeriksa giliran; pemain lain hanya melihat jumlah kartu lawan.
 
-Selama pertandingan, pemain yang terputus lebih dari dua menit (termasuk pembuat) otomatis **PASS** pada gilirannya. Nama, kartu, dan kursinya tetap tersimpan. Biarkan aplikasi terbuka agar sesi yang sama tersambung kembali. Pemain bisa melanjutkan pada giliran berikutnya. PASS otomatis dihitung seperti Lewat biasa; lima kali lewat berturut-turut tetap mengakhiri permainan sesuai aturan.
+Selama pertandingan, pemain yang terputus lebih dari dua menit (termasuk pembuat) otomatis **PASS** pada gilirannya. Nama, kartu, dan kursinya tetap tersimpan. Biarkan aplikasi terbuka agar sesi yang sama tersambung kembali. Setelah PASS, baik otomatis maupun manual, pemain hanya bisa menyimak hingga pembagian kartu berikutnya.
+
+Server baru mengirim status PASS selama permainan, tetapi baru mengirim sisa kartu lawan dan bonus setelah pertandingan selesai. APK 1.3 tetap dapat bermain tanpa menampilkan rincian poin. Jika memakai server lama, aturan giliran mengikuti server tersebut dan aplikasi baru menandai poin yang tidak tersedia.
 
 Jika semua pemain terputus, permainan dijeda dan ruang ditutup setelah sepuluh menit tanpa koneksi. Memilih **Keluar** secara sengaja saat bermain tetap menutup ruang. Di lobi, setelah dua menit tanpa kabar, kursi tamu dikosongkan atau ruang ditutup jika pembuatnya yang terputus. Setelah permainan selesai, setiap perangkat harus menerima hasil dalam dua menit agar tercatat di log lokal.
 
@@ -52,7 +54,8 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah:
 - Khusus versi ini, setiap pemain mendapat tepat satu dari enam kartu pengganti secara acak dan 19 kartu biasa. Satu kartu pengganti dan tujuh kartu biasa tidak dimainkan. Kocok ulang sampai semua punya seri pembuka.
 - Tiap pemain membuka dengan minimal tiga kartu berurutan satu lambang. As bisa rendah atau tinggi, bukan K–A–2. Satu joker dapat mengisi satu posisi kosong per seri. Tanda ★ menunjukkan posisi tetap joker.
 - Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan tiga atau empat kartu senilai berbeda lambang, atau sambungkan satu kartu biasa ke kelompok di meja. Pilih baris yang dituju bila ada beberapa kemungkinan. Tanpa ambil atau buang.
-- Lewat hanya jika tidak ada langkah. Yang habis duluan menang. Setelah lima kali lewat berturut-turut, yang paling sedikit sisanya menang; jika sama, seri.
+- Lewat hanya jika tidak ada langkah. Pemain yang sudah lewat menunggu pembagian kartu berikutnya, meskipun ada sambungan baru. Yang habis duluan menang. Bila semua sudah lewat, yang paling sedikit sisanya menang; jika sama, seri.
+- LENG memberi +50 poin. Semua kartu tersisa mengurangi poin: joker cetak dan As sekop −50, As lainnya serta K, Q, J −10, dan kartu 2–10 sesuai angka. Contoh: ★ + K♠ + 7♠ = −50 − 10 − 7 = −67 poin.
 
 ## Membuat APK uji
 

@@ -88,7 +88,7 @@ final class RoomApi {
         return value;
     }
 
-    // Opponents' cards never leave the server; only their hand sizes do.
+    // During play only opponents' hand sizes are visible.
     static void writeGame(DataOutputStream out, Game game, int seat) throws IOException {
         out.writeUTF(game.matchId);
         out.writeByte(game.turn);
@@ -109,6 +109,15 @@ final class RoomApi {
             out.writeByte(group.wildCard);
             out.writeByte(group.faces.size());
             for (int face : group.faces) out.writeByte(face);
+        }
+        // Version 1.3 clients stop reading after the table.
+        out.writeByte(SEATS);
+        for (boolean passed : game.passed) out.writeBoolean(passed);
+        if (game.over) {
+            for (int i = 0; i < SEATS; i++) {
+                out.writeInt(game.bonus[i]);
+                if (i != seat) for (int card : game.hands.get(i)) out.writeByte(card);
+            }
         }
     }
 
@@ -138,6 +147,23 @@ final class RoomApi {
             if (count < 3) throw new IOException();
             for (int j = 0; j < count; j++) faces.add(index(in, Game.JOKER));
             game.table.add(new Game.Group(faces, run, wild, wildCard));
+        }
+        int seats = in.read();
+        if (seats == -1) {
+            game.legacyServer = true;
+            return game;
+        }
+        if (seats != SEATS) throw new IOException();
+        for (int i = 0; i < SEATS; i++) game.passed[i] = in.readBoolean();
+        if (game.over) {
+            for (int i = 0; i < SEATS; i++) {
+                game.bonus[i] = in.readInt();
+                if (i == state.seat) continue;
+                int size = game.hands.get(i).size();
+                List<Integer> cards = new ArrayList<>(size);
+                for (int j = 0; j < size; j++) cards.add(index(in, Game.WILD_ACE + 1));
+                game.hands.set(i, cards);
+            }
         }
         return game;
     }

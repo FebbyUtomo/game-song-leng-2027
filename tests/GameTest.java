@@ -22,6 +22,7 @@ public class GameTest {
         check(hint(game.moves()).cards.size() == 4);
         game.play(hint(game.moves()));
         check(game.over && game.result().equals("Kamu menang!"));
+        check(game.points(0) == 50 && game.pointDetails(0).equals("LENG (+50)"));
         check(deal(0, 1, 2).moves().size() == 1);
         check(deal(11, 12, 0).moves().size() == 1);
         check(deal(12, 0, 1).moves().isEmpty());
@@ -49,6 +50,25 @@ public class GameTest {
         check(set.accepts(39) && !set.accepts(0) && !set.accepts(40));
     }
 
+    private static void scoring() {
+        Game game = deal(JOKER, 12, 6);
+        check(game.points(0) == -67);
+        check(game.pointDetails(0).equals("★ (−50) + K♠ (−10) + 7♠ (−7)"));
+        game.hands.set(1, Arrays.asList(WILD_ACE, 13, 23, 24, 25));
+        check(game.points(1) == -90 && game.pointDetails(1).startsWith("A♠★ (−50)"));
+        game.hands.set(2, Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 9));
+        check(game.points(2) == -64);
+        game.hands.set(3, Arrays.asList(39, 39, 26));
+        check(game.points(3) == -30);
+        game.over = true;
+        game.passes = PLAYERS;
+        check(game.result().equals("Seri!"));
+        game.hands.set(4, Arrays.asList(10, 11));
+        check(game.result().equals("Dian menang!"));
+        game.hands.get(0).clear();
+        check(game.points(0) == 0 && game.pointDetails(0).equals("Tidak ada kartu"));
+    }
+
     private static void feedback() {
         Game game = deal(3, 4, 5, 5, 18, JOKER, JOKER);
         check(game.guidance(Arrays.asList(3, 4), -1, game.moves()).contains("6♠"));
@@ -62,6 +82,21 @@ public class GameTest {
         check(game.guidance(Arrays.asList(3), 0, game.moves()).equals("No. 1 · Sambung dengan J♠."));
         game.table.add(new Group(Arrays.asList(2, 15, 28, 41), false, -1));
         check(game.guidance(Arrays.asList(3), 1, game.moves()).contains("penuh"));
+    }
+
+    private static void skipPassedPlayers() {
+        Game game = deal(4);
+        game.opened[0] = true;
+        game.hands.set(1, new ArrayList<>(Arrays.asList(1, 2, 3, 9)));
+        check(game.moves().isEmpty());
+        game.play(null);
+        game.play(hint(game.moves()));
+        check(game.passes == 1 && game.passed[0] && game.table.get(0).accepts(4));
+        for (int i = 2; i < PLAYERS; i++) game.play(null);
+        check(game.round == 2 && game.turn == 1 && game.passes == 4);
+        game.play(null);
+        check(game.over && game.passes == PLAYERS && game.result().equals("Seri!"));
+        check(game.points(0) == -5 && game.points(1) == -10);
     }
 
     private static void simulate(Random random) {
@@ -80,9 +115,10 @@ public class GameTest {
         for (int c = 1; c < JOKER; c++) check(deck[c] == 2);
         int turns = 0;
         while (!game.over) {
-            check(game.turn == turns % 5 && game.round == turns / 5 + 1);
-            check(++turns <= 505);
+            check(!game.passed[game.turn]);
+            check(++turns <= PLAYERS * (HAND_SIZE + 1));
             int turn = game.turn;
+            int round = game.round;
             List<Move> moves = game.moves();
             if (!game.opened[turn]) check(!moves.isEmpty());
             Move m = random.nextBoolean() || moves.isEmpty() ? hint(moves)
@@ -92,6 +128,12 @@ public class GameTest {
                 check(game.hands.get(turn).containsAll(m.cards));
             }
             game.play(m);
+            check(game.passed[turn] == (m == null));
+            if (!game.over) {
+                int next = (turn + 1) % PLAYERS;
+                while (game.passed[next]) next = (next + 1) % PLAYERS;
+                check(game.turn == next && game.round == round + (next <= turn ? 1 : 0));
+            }
             int[] left = counts.clone();
             for (List<Integer> hand : game.hands) for (int card : hand) left[card]--;
             for (Group group : game.table) {
@@ -133,6 +175,8 @@ public class GameTest {
         }
         check(passes.over && passes.result().equals("Dian menang!"));
         combinations();
+        scoring();
+        skipPassedPlayers();
         feedback();
         Random random = new Random(2027);
         for (int i = 0; i < 1000; i++) simulate(random);

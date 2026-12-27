@@ -46,13 +46,17 @@ public final class RoomTest {
         check(host.game.hands.get(0).equals(start.game.hands.get(0)));
         check(Arrays.equals(host.names, start.names) && host.game.matchId.equals(start.game.matchId));
         State round = send(after, PLAY, 0);
-        check(round.game.turn == 0 && round.game.round == 2 && round.game.passes == 3);
+        check(round.game.turn == 1 && round.game.passes == 4 && round.game.passed[0]);
         for (int i = 2; i < SEATS; i++) check(round.game.last[i].equals("PASS"));
         State resumed = send(host, POLL, 0);
-        State played = send(resumed, PLAY, 0);
-        check(played.game.turn == 1 && played.game.passes == 0 && !played.game.over);
+        reject(() -> send(resumed, PLAY, 0));
+        check(resumed.game.passed[0] && resumed.game.turn == 1);
+        send(resumed, LEAVE, 0);
+        State second = call(server, CREATE, "", "", "Host", 0, 0);
+        for (int i = 1; i < SEATS; i++) players[i] = join(second.code, "Tamu " + i);
+        State played = send(send(second, START, 0), PLAY, 0);
         clock.addAndGet(120_000);
-        send(host, POLL, 0);
+        send(second, POLL, 0);
         clock.incrementAndGet();
         State returning = send(players[2], POLL, 0);
         check(returning.game.turn == 2 && returning.revision == played.revision + 1);
@@ -150,6 +154,15 @@ public final class RoomTest {
                 State end = send(player, POLL, 0);
                 check(end.game.over && end.game.result().equals(next.game.result()));
                 check(end.game.matchId.equals(next.game.matchId) && !end.game.matchId.equals(host.code));
+                if (args.length == 0) {
+                    check(end.game.hands.equals(next.game.hands));
+                    check(Arrays.equals(end.game.bonus, next.game.bonus));
+                    check(Arrays.equals(end.game.passed, next.game.passed));
+                    check(!end.game.legacyServer);
+                    check(end.game.points(player.seat) == next.game.points(player.seat));
+                    check(end.game.pointDetails(player.seat).equals(next.game.pointDetails(player.seat)));
+                    for (List<Integer> cards : end.game.hands) check(!cards.contains(-1));
+                }
             }
             State waiting = join(other.code, "Teman");
             send(other, LEAVE, 0);
