@@ -483,14 +483,7 @@ public class MainActivity extends Activity {
     }
 
     private void finishScreen() {
-        int[] remaining = new int[PLAYERS];
-        String[] names = new String[PLAYERS];
-        for (int p = 0; p < PLAYERS; p++) {
-            names[p] = game.name(p);
-            remaining[p] = game.hands.get(p).size();
-        }
-        String result = ResultLog.save(this, game.matchId, false, game.result(), game.round,
-                game.passes == PLAYERS, names, remaining);
+        String result = ResultLog.save(this, game, false);
         screen.addView(label(game.result(), 28, GOLD), FILL, dp(compact ? 52 : 90));
         screen.addView(label(game.passes == PLAYERS ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
                 16, MINT), FILL, dp(compact ? 36 : 48));

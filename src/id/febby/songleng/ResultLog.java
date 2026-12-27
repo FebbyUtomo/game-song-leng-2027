@@ -20,23 +20,14 @@ final class ResultLog {
         return context.getSharedPreferences("results", Context.MODE_PRIVATE);
     }
 
-    static String save(Context context, String matchId, boolean online, String outcome,
-                       int round, boolean allPassed, String[] names, int[] remaining) {
+    static String save(Context context, Game game, boolean online) {
         SharedPreferences log = storage(context);
-        String key = (online ? "online:" : "offline:") + matchId;
+        String key = (online ? "online:" : "offline:") + game.matchId;
         String previous = log.getString(key, null);
         if (previous != null) return previous;
 
         String date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date());
-        StringBuilder text = new StringBuilder(date).append(online ? " • Daring" : " • Luring")
-                .append('\n').append(outcome)
-                .append("\nPutaran ").append(round)
-                .append(allPassed ? " • Semua lewat" : " • Kartu habis")
-                .append("\n\nSisa kartu:");
-        for (int i = 0; i < names.length; i++) {
-            text.append('\n').append(names[i]).append(": ").append(remaining[i]);
-        }
-        String result = text.toString();
+        String result = format(game, online, date);
         if (!log.edit().putString(key, result).commit()) {
             // A failed commit still updates the in-memory preferences.
             log.edit().remove(key).apply();
@@ -44,6 +35,23 @@ final class ResultLog {
                     Toast.LENGTH_LONG).show();
         }
         return result;
+    }
+
+    static String format(Game game, boolean online, String date) {
+        StringBuilder text = new StringBuilder(date).append(online ? " • Daring" : " • Luring")
+                .append('\n').append(game.result())
+                .append("\nPutaran ").append(game.round)
+                .append(game.passes == Game.PLAYERS ? " • Semua lewat" : " • Kartu habis");
+        for (int p = 0; p < Game.PLAYERS; p++) {
+            List<Integer> hand = game.hands.get(p);
+            text.append("\n\n").append(game.name(p)).append(" · ").append(hand.size()).append(" kartu · ");
+            if (hand.contains(-1)) {
+                text.append("poin tidak tersedia");
+            } else {
+                text.append(game.points(p)).append(" poin\n").append(game.pointDetails(p));
+            }
+        }
+        return text.toString();
     }
 
     static void show(Activity activity) {

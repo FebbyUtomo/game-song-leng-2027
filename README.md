@@ -16,12 +16,6 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah:
 - Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan tiga atau empat kartu senilai berbeda lambang, atau sambungkan satu kartu biasa ke kelompok di meja. Pilih baris yang dituju bila ada beberapa kemungkinan. Tanpa ambil atau buang.
 - Lewat hanya jika tidak ada langkah. Yang habis duluan menang. Setelah lima kali lewat berturut-turut, yang paling sedikit sisanya menang; jika sama, seri.
 
-## Log hasil dan berbagi
-
-Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat ini. Pilih entri untuk melihat waktu, pemenang atau seri, putaran, dan sisa kartu kelima pemain. Permainan yang ditinggalkan sebelum selesai tidak dicatat.
-
-Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan penerima. Teks berisi nama pemain dan hasil, bukan isi kartu. Tidak ada publikasi otomatis.
-
 ## Membuat APK uji
 
 Gunakan JDK 17, zip, Android SDK Platform 35 dan Build Tools 35.0.0. Atur ANDROID_HOME jika SDK bukan di ~/android. Tidak perlu Gradle atau pustaka eksternal.
@@ -40,3 +34,9 @@ mkdir -p build/tests
 javac --release 8 -encoding UTF-8 -d build/tests src/id/febby/songleng/Game.java tests/GameTest.java
 java -cp build/tests id.febby.songleng.GameTest
 ```
+
+## Log hasil dan berbagi
+
+Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat ini. Pilih entri untuk melihat waktu, pemenang atau seri, putaran, jumlah kartu tersisa, total poin dan rinciannya untuk kelima pemain. Log lama tetap bisa dibaca tanpa rincian baru.
+
+Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan penerima. Teks menyertakan nama pemain, hasil, dan rincian poin kartu yang tersisa jika tersedia. Tidak ada publikasi otomatis.
