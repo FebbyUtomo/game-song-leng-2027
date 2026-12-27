@@ -41,6 +41,8 @@ Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat in
 
 Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan penerima. Teks menyertakan nama pemain, hasil, dan rincian poin kartu yang tersisa jika tersedia. Tidak ada publikasi otomatis.
 
+Untuk meja daring yang selesai, **Rekap akhir** berisi nama, poin per ronde dan total tiap pemain selama 3–10 ronde. Dari Log, pilih **Simpan** untuk memilih lokasi berkas atau **Bagikan** untuk memilih aplikasi. Periksa pratinjau lalu pilih **PNG** atau **JPEG**. Gambar tidak memuat nomor ruang atau isi kartu.
+
 Uji format ringkasan setelah menjalankan `./build.sh`:
 
 ```sh

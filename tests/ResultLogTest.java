@@ -9,6 +9,7 @@ public class ResultLogTest {
     }
 
     public static void main(String[] args) {
+        tableRecaps();
         Game game = new Game(new Random(1), new String[]{"Raka", "Sari", "Wira", "Nisa", "Tono"});
         game.hands.set(0, Arrays.asList(Game.JOKER, 12, 6));
         game.hands.get(1).clear();
@@ -25,5 +26,32 @@ public class ResultLogTest {
         check(online.contains("• Daring"));
         check(online.contains("Wira · 2 kartu · poin tidak tersedia"));
         System.out.println("Ringkasan Log dan Bagikan lulus.");
+    }
+
+    private static void tableRecaps() {
+        String[] names = {"Raka", "Sari", "Wira", "Nisa", "Tono"};
+        String date = "2026-12-27 16:00:00";
+        check(!TableRecap.isTable(date + " • Daring\nRaka menang!"));
+        for (int rounds : new int[]{3, 5, 10}) {
+            int[][] scores = new int[rounds][Game.PLAYERS];
+            scores[0] = new int[]{50, -67, 0, -10, -2};
+            scores[rounds - 1] = new int[]{-10, 150, 0, -50, 100};
+            String encoded = TableRecap.encode(date, names, scores);
+            check(TableRecap.isTable(encoded));
+            TableRecap recap = new TableRecap(encoded);
+            check(recap.date.equals(date) && Arrays.equals(names, recap.names));
+            check(Arrays.deepEquals(scores, recap.scores));
+            check(Arrays.equals(recap.totals, new int[]{40, 83, 0, -60, 98}));
+            check(ResultLog.tableText(encoded).contains("Sari · Total +83"));
+            check(ResultLog.tableText(encoded).contains("R" + rounds + ": +100"));
+        }
+        for (int rounds : new int[]{2, 11}) {
+            try {
+                TableRecap.encode(date, names, new int[rounds][Game.PLAYERS]);
+                throw new AssertionError();
+            } catch (IllegalArgumentException expected) {
+                check(expected.getMessage().contains("3–10"));
+            }
+        }
     }
 }
