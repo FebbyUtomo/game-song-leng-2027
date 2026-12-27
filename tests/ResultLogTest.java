@@ -18,7 +18,13 @@ public class ResultLogTest {
         String result = ResultLog.format(game, false, "2026-12-27 16:00:00");
         check(result.startsWith("2026-12-27 16:00:00 • Luring\n" + game.result()));
         check(result.contains("Raka · 3 kartu · -67 poin\n" + game.pointDetails(0)));
-        check(result.contains("Sari · 0 kartu · 50 poin\nLENG (+50)"));
+        check(result.contains("Sari · 0 kartu · +50 poin\nLENG (+50)"));
+        game.bonus[1] = 100;
+        check(ResultLog.format(game, true, "2026-12-27 16:00:00")
+                .contains("Sari · 0 kartu · +100 poin\nSONG (+100)"));
+        game.bonus[1] = 150;
+        check(ResultLog.format(game, true, "2026-12-27 16:00:00")
+                .contains("Sari · 0 kartu · +150 poin\nSONG awal (+150)"));
         for (int p = 0; p < Game.PLAYERS; p++) check(result.contains(game.name(p) + " · "));
 
         game.hands.set(2, Arrays.asList(-1, -1));

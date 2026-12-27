@@ -66,7 +66,7 @@ final class ResultLog {
             if (hand.contains(-1)) {
                 text.append("poin tidak tersedia");
             } else {
-                text.append(game.points(p)).append(" poin\n").append(game.pointDetails(p));
+                text.append(TableRecap.signed(game.points(p))).append(" poin\n").append(game.pointDetails(p));
             }
         }
         return text.toString();
