@@ -44,9 +44,16 @@ public class ResultLogTest {
             check(recap.date.equals(date) && Arrays.equals(names, recap.names));
             check(Arrays.deepEquals(scores, recap.scores));
             check(Arrays.equals(recap.totals, new int[]{40, 83, 0, -60, 98}));
+            check(Arrays.equals(recap.standings, new Integer[]{4, 1, 0, 2, 3}));
+            check(recap.summary().startsWith("Peringkat akhir\n1. Tono · +98 poin"));
+            check(recap.summary().contains("5. Nisa · -60 poin\n\nRekap akhir"));
             check(ResultLog.tableText(encoded).contains("Sari · Total +83"));
             check(ResultLog.tableText(encoded).contains("R" + rounds + ": +100"));
         }
+        int[][] tied = {{-10, 0, -10, -5, -5}, {0, -5, 0, 0, 0}, {0, 0, 0, -5, 0}};
+        TableRecap recap = new TableRecap(TableRecap.encode(date, names, tied));
+        check(Arrays.equals(recap.standings, new Integer[]{1, 4, 0, 2, 3}));
+        check(Arrays.equals(recap.ranks, new int[]{3, 1, 3, 3, 1}));
         for (int rounds : new int[]{2, 11}) {
             try {
                 TableRecap.encode(date, names, new int[rounds][Game.PLAYERS]);

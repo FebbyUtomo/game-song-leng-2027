@@ -1,11 +1,15 @@
 package id.febby.songleng;
 
+import java.util.Arrays;
+
 final class TableRecap {
     private static final String TITLE = " • Rekap akhir";
     final String date;
     final String[] names = new String[Game.PLAYERS];
     final int[][] scores;
     final int[] totals = new int[Game.PLAYERS];
+    final Integer[] standings = new Integer[Game.PLAYERS];
+    final int[] ranks = new int[Game.PLAYERS];
 
     static boolean isTable(String result) {
         int end = result.indexOf('\n');
@@ -34,10 +38,17 @@ final class TableRecap {
         for (int p = 0; p < names.length; p++) {
             String[] fields = lines[p + 2].split("\t");
             names[p] = fields[0];
+            standings[p] = p;
             for (int r = 0; r < scores.length; r++) {
                 scores[r][p] = Integer.parseInt(fields[r + 1]);
                 totals[p] += scores[r][p];
             }
+        }
+        Arrays.sort(standings, (a, b) -> Integer.compare(totals[b], totals[a]));
+        for (int i = 0; i < standings.length; i++) {
+            int p = standings[i];
+            ranks[p] = i > 0 && totals[p] == totals[standings[i - 1]]
+                    ? ranks[standings[i - 1]] : i + 1;
         }
     }
 
@@ -46,7 +57,12 @@ final class TableRecap {
     }
 
     String summary() {
-        StringBuilder text = new StringBuilder("Rekap akhir • ").append(scores.length).append(" ronde");
+        StringBuilder text = new StringBuilder("Peringkat akhir");
+        for (int p : standings) {
+            text.append('\n').append(ranks[p]).append(". ").append(names[p])
+                    .append(" · ").append(signed(totals[p])).append(" poin");
+        }
+        text.append("\n\nRekap akhir • ").append(scores.length).append(" ronde");
         for (int p = 0; p < names.length; p++) {
             text.append("\n\n").append(names[p]).append(" · Total ").append(signed(totals[p]));
             for (int r = 0; r < scores.length; r++) {
