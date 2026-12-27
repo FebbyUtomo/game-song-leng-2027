@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
             rankOrder = state.getBoolean("rank");
             lastExtension = state.getInt("extension", -1);
             selected.addAll(state.getIntegerArrayList("selected"));
-            motion.restore(game != null ? game : room == null ? null : room.state.game);
+            motion.restore(room != null && room.state != null ? room.state.game : game);
             target = state.getInt("target", -1);
         }
         ScrollView page = new ScrollView(this);
