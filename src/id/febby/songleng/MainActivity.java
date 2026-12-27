@@ -604,7 +604,8 @@ public class MainActivity extends Activity {
             }
             if (placements.size() > 1) {
                 Game current = game;
-                new AlertDialog.Builder(this).setTitle("Pilih posisi joker")
+                new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+                        .setTitle("Pilih posisi joker")
                         .setItems(labels.toArray(new String[0]), (d, i) -> {
                             if (current == game) play(placements.get(i));
                         })
