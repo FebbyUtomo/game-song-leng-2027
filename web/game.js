@@ -25,6 +25,7 @@ function notice(message) {
 function home() {
   document.body.classList.remove('playing');
   storage('sessionStorage', 'table', '');
+  storage('sessionStorage', 'selection', '');
   table = null;
   $('desk').hidden = $('leave').hidden = true;
   $('home').hidden = false;
@@ -86,10 +87,10 @@ async function send(op, extra = {}) {
     } else if (data.id) {
       table = data;
       storage('sessionStorage', 'table', data.id);
-      selected.clear();
-      target = -1;
+      restoreSelection();
       $('picker').close();
       render();
+      if (target >= 0) revealTarget();
     } else if (data.error && !table) {
       home();
     }
@@ -188,6 +189,9 @@ function hint() {
   selected.clear();
   for (const card of move.cards) selected.add(table.hand.findIndex((v,i) => v === card && !selected.has(i)));
   update();
+  revealTarget();
+}
+function revealTarget() {
   const row = document.querySelector('.group.selected');
   if (row) {
     const felt = row.parentElement;
@@ -200,7 +204,29 @@ function matches() {
   const cards = [...selected].map(i => table.hand[i]).sort((a,b) => a-b).join();
   return table.moves.filter(m => m.target === target && m.cards.join() === cards);
 }
+function selectionKey() {
+  const {id, match, revision, seat, turn, hand} = table;
+  return JSON.stringify([id, match, revision, seat, turn, hand]);
+}
+function restoreSelection() {
+  selected.clear();
+  target = -1;
+  const saved = storage('sessionStorage', 'selection');
+  storage('sessionStorage', 'selection', '');
+  if (!table.moves?.length || !saved) return;
+  let data;
+  try { data = JSON.parse(saved); } catch { return; }
+  if (data?.key !== selectionKey() || !Array.isArray(data.cards)
+      || !data.cards.every(i => Number.isInteger(i) && i >= 0 && i < table.hand.length)
+      || !Number.isInteger(data.target) || data.target < -1 || data.target >= table.groups.length) return;
+  selected = new Set(data.cards);
+  target = data.target;
+  byRank = !!data.byRank;
+}
 function update() {
+  storage('sessionStorage', 'selection', JSON.stringify({
+    key:selectionKey(), cards:[...selected], target, byRank
+  }));
   document.querySelectorAll('.face').forEach(node => {
     const on = selected.has(Number(node.dataset.index));
     node.classList.toggle('selected', on);
@@ -232,10 +258,34 @@ function choose() {
   $('picker').showModal();
 }
 
-function historyRows() { return JSON.parse(storage('localStorage','songLog') || '[]'); }
+function readRows(store, key) {
+  try {
+    const rows = JSON.parse(storage(store, key) || '[]');
+    return Array.isArray(rows) ? rows : null;
+  } catch { return null; }
+}
+function pointDetails(round, lines) {
+  const box = element('details');
+  box.append(element('summary', 'Rincian poin ronde ' + round));
+  lines.forEach(line => box.append(element('p', line)));
+  return box;
+}
 function showHistory() {
-  const rows = historyRows();
-  $('history').replaceChildren(...rows.map(r => element('pre', r.text)));
+  const rows = readRows('localStorage', 'songLog');
+  if (!rows) {
+    $('history').textContent = 'Log lama tidak dapat dibaca. Data tetap disimpan.';
+    return;
+  }
+  $('history').replaceChildren(...rows.map(row => {
+    const entry = element('article');
+    entry.append(element('pre', row?.text));
+    if (Array.isArray(row?.rounds)) {
+      for (const round of row.rounds) {
+        if (Array.isArray(round?.lines)) entry.append(pointDetails(round.number, round.lines));
+      }
+    }
+    return entry;
+  }));
   if (!rows.length) $('history').textContent = 'Belum ada pertandingan selesai.';
 }
 function results() {
@@ -244,9 +294,12 @@ function results() {
   const title = t.finished ? 'Peringkat akhir' : 'Hasil ronde ' + t.round;
   panel.append(element('h2', title));
   panel.append(element('p', 'Ronde ' + t.round + ' · ' + t.result));
-  const details = element('details');
-  details.append(element('summary','Rincian poin ronde ' + t.round));
-  t.details.forEach((detail,i) => details.append(element('p', t.names[i] + ': ' + detail)));
+  const points = t.details.map((detail,i) => t.names[i] + ': ' + detail);
+  const details = pointDetails(t.round, points);
+  const rounds = (readRows('sessionStorage', 'roundPoints') || [])
+    .filter(row => row?.table === t.id && row.number < t.round);
+  rounds.push({table:t.id, number:t.round, lines:points});
+  storage('sessionStorage', 'roundPoints', JSON.stringify(rounds));
   if (!t.scores.length) {
     panel.append(element('p', 'Server lama tidak mengirim semua poin. Peringkat tidak tersedia.'), details,
       button('Kembali', home, 'gold'));
@@ -270,8 +323,11 @@ function results() {
   const actions = element('div', null, 'actions');
   if (t.finished) {
     const text = [...lines, '', ...recap].join('\n');
-    const log = historyRows().filter(row => row.id !== t.match);
-    storage('localStorage','songLog', JSON.stringify([{id:t.match,text},...log].slice(0,20)));
+    const log = readRows('localStorage', 'songLog');
+    if (log && !log.some(row => row?.id === t.match)) {
+      const entry = {id:t.match, text, rounds:rounds.map(({number, lines}) => ({number, lines}))};
+      storage('localStorage', 'songLog', JSON.stringify([entry, ...log].slice(0,20)));
+    }
     actions.append(button('Simpan PNG', () => saveImage(text)), button('Kembali', home, 'gold'));
   } else if (t.code) actions.append(element('p','Ronde berikutnya dimulai otomatis dalam sekitar 15 detik.'));
   else actions.append(button('Ronde berikutnya', () => send('next'), 'gold'));
@@ -284,7 +340,7 @@ function saveImage(text) {
   canvas.height = 940;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#092729';
-  ctx.fillRect(0,0,1360,840);
+  ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.font = 'bold 34px system-ui';
   text.split('\n').forEach((line,i) => {
     ctx.fillStyle = i === 0 || line === 'Rekap per ronde' ? '#ffda89' : '#fffaf0';
