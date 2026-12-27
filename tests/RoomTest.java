@@ -113,6 +113,19 @@ public final class RoomTest {
             check(deals.add(current.game.matchId) && current.tableId.equals(host.tableId));
             check(current.game.passes == 0 && !current.game.passed[0] && current.game.turn == 0);
             for (List<Integer> hand : current.game.hands) check(hand.size() == 20);
+            for (State player : players) {
+                State view = send(player, POLL, 0);
+                for (int p = 0; p < SEATS; p++) {
+                    List<Integer> hand = view.game.hands.get(p);
+                    if (p != player.seat) {
+                        check(Collections.frequency(hand, -1) == Game.HAND_SIZE);
+                        check(view.game.last[p].isEmpty());
+                    } else if (r == 0) {
+                        check(Collections.frequency(hand, Game.JOKER) +
+                                Collections.frequency(hand, Game.WILD_ACE) == 1);
+                    }
+                }
+            }
             if (r == 0) {
                 clock.addAndGet(120_000);
                 for (int i = 1; i < SEATS; i++) send(players[i], POLL, 0);

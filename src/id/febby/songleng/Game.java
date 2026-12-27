@@ -61,29 +61,36 @@ final class Game implements Serializable {
     }
 
     Game(Random random, String[] players) {
+        this(random, players, 1);
+    }
+
+    Game(Random random, String[] players, int roundNumber) {
         this(players, UUID.randomUUID().toString());
+        if (roundNumber < 1) throw new IllegalArgumentException("Ronde dimulai dari 1.");
         List<Integer> deck = new ArrayList<>();
         List<Integer> jokers = new ArrayList<>();
         for (int pack = 0; pack < 2; pack++) {
             for (int card = 1; card < JOKER; card++) deck.add(card);
             Collections.addAll(jokers, JOKER, JOKER, WILD_ACE);
         }
-        Collections.shuffle(jokers, random);
-        int ordinary = HAND_SIZE - 1;
-        // Deal only playable openings so nobody has to sit out the game.
+        boolean first = roundNumber == 1;
+        if (first) Collections.shuffle(jokers, random);
+        else deck.addAll(jokers);
+        int perPlayer = first ? HAND_SIZE - 1 : HAND_SIZE;
+        // Only the opening deal guarantees a playable run. Never filter later shuffles.
         do {
             Collections.shuffle(deck, random);
             hands.clear();
             for (int p = 0; p < PLAYERS; p++) {
-                List<Integer> cards = new ArrayList<>(deck.subList(p * ordinary, (p + 1) * ordinary));
-                cards.add(jokers.get(p));
+                List<Integer> cards = new ArrayList<>(deck.subList(p * perPlayer, (p + 1) * perPlayer));
+                if (first) cards.add(jokers.get(p));
                 Collections.sort(cards);
-                if (newGroups(cards, false).isEmpty()) break;
+                if (first && newGroups(cards, false).isEmpty()) break;
                 hands.add(cards);
             }
         } while (hands.size() < PLAYERS);
-        reserve.addAll(deck.subList(PLAYERS * ordinary, deck.size()));
-        reserve.addAll(jokers.subList(PLAYERS, jokers.size()));
+        reserve.addAll(deck.subList(PLAYERS * perPlayer, deck.size()));
+        if (first) reserve.addAll(jokers.subList(PLAYERS, jokers.size()));
     }
 
     static boolean hasJoker(List<Integer> cards) {
@@ -167,23 +174,24 @@ final class Game implements Serializable {
 
     private static List<Move> newGroups(List<Integer> hand, boolean sets) {
         List<Move> moves = new ArrayList<>();
-        int joker = hand.contains(WILD_ACE) ? WILD_ACE : hand.contains(JOKER) ? JOKER : -1;
+        boolean wild = hasJoker(hand);
         for (int suit = 0; suit < 4; suit++) {
             for (int start = 0; start <= 11; start++) {
                 List<Integer> run = new ArrayList<>();
-                int wild = -1;
+                int missing = -1;
                 for (int rank = start; rank <= 13 && run.size() < 13; rank++) {
                     int card = suit * 13 + rank % 13;
                     if (!hand.contains(card)) {
-                        if (wild != -1 || joker == -1) break;
-                        wild = card;
+                        if (missing != -1 || !wild) break;
+                        missing = card;
                     }
                     run.add(card);
                     if (run.size() < 3) continue;
-                    moves.add(new Move(new Group(run, true, wild, joker)));
-                    if (wild == -1 && joker != -1) {
+                    if (missing == -1) moves.add(new Move(new Group(run, true, -1)));
+                    else addWildRuns(moves, hand, run, missing);
+                    if (missing == -1 && wild) {
                         for (int replacement : run)
-                            moves.add(new Move(new Group(run, true, replacement, joker)));
+                            addWildRuns(moves, hand, run, replacement);
                     }
                 }
             }
@@ -203,6 +211,11 @@ final class Game implements Serializable {
             }
         }
         return moves;
+    }
+
+    private static void addWildRuns(List<Move> moves, List<Integer> hand, List<Integer> run, int replacement) {
+        if (hand.contains(JOKER)) moves.add(new Move(new Group(run, true, replacement, JOKER)));
+        if (hand.contains(WILD_ACE)) moves.add(new Move(new Group(run, true, replacement, WILD_ACE)));
     }
 
     List<Move> moves() {

@@ -144,7 +144,7 @@ public final class RoomServer {
     }
 
     synchronized void request(String address, int action, String code, String token, String input, int revision,
-                              int move, boolean supportsRounds, DataOutputStream out) throws IOException {
+                              int move, boolean supportsActionExtension, DataOutputStream out) throws IOException {
         if (action == JOIN) {
             input = name(input);
             checkJoin(address, clock.getAsLong());
@@ -174,7 +174,7 @@ public final class RoomServer {
         if (action == JOIN) {
             try {
                 if (room == null) throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
-                if (room.rounds > 1 && !supportsRounds)
+                if (room.rounds > 1 && !supportsActionExtension)
                     throw new Rejected("Perbarui APK untuk masuk ke meja multironde.");
                 seat = room.join(input, now);
             } catch (Rejected failed) {
@@ -209,6 +209,9 @@ public final class RoomServer {
                 if (room.revision != revision || room.game == null || room.game.over ||
                         room.game.turn != seat) throw new Rejected("Giliran telah berubah.");
                 List<Game.Move> options = room.game.moves();
+                // APK 1.5/1.6 index moves with only the wild ace when both jokers are held.
+                if (!supportsActionExtension && room.game.hands.get(seat).contains(Game.WILD_ACE))
+                    options.removeIf(option -> option.cards.contains(Game.JOKER));
                 if (options.isEmpty() ? move != -1 : move < 0 || move >= options.size())
                     throw new Rejected("Langkah tidak sah.");
                 room.game.play(move == -1 ? null : options.get(move));
@@ -277,7 +280,7 @@ public final class RoomServer {
         private static final long TIMEOUT = 120_000L;
 
         void deal() {
-            game = new Game(RANDOM, names);
+            game = new Game(RANDOM, names, scores.size() + 1);
             revision++;
         }
 

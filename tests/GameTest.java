@@ -99,16 +99,38 @@ public class GameTest {
         check(game.points(0) == -5 && game.points(1) == -10);
     }
 
-    private static void simulate(Random random) {
-        Game game = new Game(random);
+    private static void laterDeals() {
+        Game mixed = deal(1, 2, JOKER, WILD_ACE);
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            check(mixed.moves().stream().anyMatch(m -> m.cards.equals(Arrays.asList(1, 2, joker))));
+        }
+        Random random = new Random(2028);
+        Set<String> deals = new HashSet<>();
+        boolean none = false, one = false, multiple = false;
+        for (int i = 0; i < 100000; i++) {
+            Game game = new Game(random, NAMES, 2 + i % 9);
+            check(deals.add(game.hands.toString()));
+            for (List<Integer> hand : game.hands) {
+                int count = Collections.frequency(hand, JOKER) + Collections.frequency(hand, WILD_ACE);
+                none |= count == 0;
+                one |= count == 1;
+                multiple |= count > 1;
+            }
+        }
+        check(none && one && multiple);
+    }
+
+    private static void simulate(Random random, int roundNumber) {
+        Game game = new Game(random, NAMES, roundNumber);
         check(game.hands.size() == 5 && game.reserve.size() == 8);
         int[] counts = new int[54];
         for (List<Integer> hand : game.hands) {
             check(hand.size() == 20);
-            check(Collections.frequency(hand, JOKER) + Collections.frequency(hand, WILD_ACE) == 1);
+            if (roundNumber == 1)
+                check(Collections.frequency(hand, JOKER) + Collections.frequency(hand, WILD_ACE) == 1);
             for (int card : hand) counts[card]++;
         }
-        check(hasJoker(game.reserve));
+        if (roundNumber == 1) check(hasJoker(game.reserve));
         int[] deck = counts.clone();
         for (int card : game.reserve) deck[card]++;
         check(deck[0] == 0 && deck[WILD_ACE] == 2 && deck[JOKER] == 4);
@@ -120,7 +142,7 @@ public class GameTest {
             int turn = game.turn;
             int round = game.round;
             List<Move> moves = game.moves();
-            if (!game.opened[turn]) check(!moves.isEmpty());
+            if (roundNumber == 1 && !game.opened[turn]) check(!moves.isEmpty());
             Move m = random.nextBoolean() || moves.isEmpty() ? hint(moves)
                     : moves.get(random.nextInt(moves.size()));
             if (m != null) {
@@ -179,7 +201,11 @@ public class GameTest {
         skipPassedPlayers();
         feedback();
         Random random = new Random(2027);
-        for (int i = 0; i < 1000; i++) simulate(random);
-        System.out.println("Aturan dan 1.000 simulasi lulus.");
+        laterDeals();
+        for (int i = 0; i < 1000; i++) {
+            simulate(random, 1);
+            simulate(random, 2 + i % 9);
+        }
+        System.out.println("Aturan, 100.000 kocokan lanjutan dan 2.000 simulasi lulus.");
     }
 }

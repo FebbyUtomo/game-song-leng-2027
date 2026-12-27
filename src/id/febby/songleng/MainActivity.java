@@ -24,7 +24,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Random;
+import java.security.SecureRandom;
 
 import static id.febby.songleng.Game.*;
 
@@ -256,7 +256,7 @@ public class MainActivity extends Activity {
     }
 
     private void begin(String[] names) {
-        game = new Game(new Random(), names);
+        game = new Game(new SecureRandom(), names);
         android.content.SharedPreferences.Editor prefs = getPreferences(MODE_PRIVATE).edit();
         for (int i = 0; i < PLAYERS; i++) prefs.putString("name" + i, game.name(i));
         prefs.apply();
@@ -294,7 +294,7 @@ public class MainActivity extends Activity {
         }
         nextPanel();
         screen.addView(label("Pilih meja bermain", 17, IVORY), FILL, dp(32));
-        screen.addView(label("2 dek   •   20 kartu termasuk 1 joker per pemain", 13, MINT), FILL, dp(44));
+        screen.addView(label("2 dek   •   20 kartu   •   1 joker di ronde pertama", 13, MINT), FILL, dp(44));
         button(row(56), "Main online • 5 pemain", true, 1, this::online);
         button(row(52), "Main luring • 4 komputer", false, 1, this::start);
         LinearLayout shortcuts = row(56);
@@ -454,7 +454,7 @@ public class MainActivity extends Activity {
     private void rules() {
         new AlertDialog.Builder(this).setTitle("Cara bermain")
             .setMessage("Leng lima pemain • Dua dek, 108 kartu. Ada 6 kartu pengganti: 4 joker cetak (★) dan 2 As sekop (A♠★).\n\n"
-                + "Setiap pemain mendapat 19 kartu biasa dan 1 joker. Sisa 7 kartu biasa dan 1 joker disisihkan. Tidak ada ambil atau buang.\n\n"
+                + "Ronde pertama: 19 kartu biasa dan 1 joker per pemain. Mulai ronde kedua, semua 108 kartu dikocok bersama. Tiap pemain mendapat 20 kartu dengan nol, satu, atau lebih joker. Delapan kartu disisihkan. Tidak ada ambil atau buang.\n\n"
                 + "1   Buka dengan seri\nPilih minimal tiga kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Satu joker (★) boleh mengganti satu kartu seri.\n\n"
                 + "2   Setelah membuka\nTiap giliran, turunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau sambung satu kartu biasa ke kelompok mana pun di meja. Ketuk baris meja untuk memilih tujuan.\n\n"
                 + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat dan tunggu pembagian kartu berikutnya. Bila semua sudah lewat, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
@@ -504,7 +504,7 @@ public class MainActivity extends Activity {
             boolean active = p == game.turn;
             player.setBackground(box(active ? FELT : INK, active ? GOLD : 0xff36705c, 12));
             player.addView(playerLabel(p, compact || landscape ? 12 : 14), FILL, AUTO);
-            TextView status = label(active ? "Memilih…" : game.last[p].isEmpty() ? "1 joker" : game.last[p],
+            TextView status = label(active ? "Memilih…" : game.last[p].isEmpty() ? "Siap" : game.last[p],
                     12, active ? GOLD : MINT);
             if (!active && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
                 cardStrip(status);

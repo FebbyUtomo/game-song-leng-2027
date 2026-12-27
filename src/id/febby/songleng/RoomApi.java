@@ -63,6 +63,7 @@ final class RoomApi {
         out.writeInt(revision);
         out.writeInt(move);
         if (action == JOIN) out.writeBoolean(true); // Can continue after a completed deal.
+        if (action == PLAY) out.writeBoolean(true); // Can choose either type of joker.
 
         HttpURLConnection http = (HttpURLConnection) new URL(server + PATH).openConnection();
         http.setInstanceFollowRedirects(false);
