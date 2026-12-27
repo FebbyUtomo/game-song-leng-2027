@@ -140,7 +140,9 @@ function render() {
   guidance.id = 'guidance';
   line.append(element('strong', 'Kartu ' + t.names[t.seat]), button(byRank ? 'Urut lambang' : 'Urut angka', () => {
     byRank = !byRank;
+    const scroll = felt.scrollTop;
     render();
+    document.querySelector(".felt").scrollTop = scroll;
   }));
   const hand = element('div', null, 'hand');
   const cards = t.hand.map((value,i) => ({value,i}));
