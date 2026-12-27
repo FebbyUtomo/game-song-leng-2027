@@ -51,9 +51,14 @@ public final class RoomTest {
         State resumed = send(host, POLL, 0);
         State played = send(resumed, PLAY, 0);
         check(played.game.turn == 1 && played.game.passes == 0 && !played.game.over);
+        clock.addAndGet(120_000);
+        send(host, POLL, 0);
+        clock.incrementAndGet();
+        State returning = send(players[2], POLL, 0);
+        check(returning.game.turn == 2 && returning.revision == played.revision + 1);
         clock.addAndGet(120_001);
-        State wake = send(players[1], POLL, 0);
-        check(wake.game.turn == 1 && wake.revision == played.revision && !wake.game.over);
+        State wake = send(players[2], POLL, 0);
+        check(wake.game.turn == 2 && wake.revision == returning.revision && !wake.game.over);
         clock.addAndGet(600_001);
         reject(() -> send(wake, POLL, 0));
         System.out.println("Disconnect PASS and reconnection passed");

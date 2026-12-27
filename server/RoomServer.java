@@ -133,8 +133,9 @@ public final class RoomServer {
         else {
             seat = Arrays.asList(room.tokens).indexOf(token);
             if (seat < 0) throw new Rejected("Sesi berakhir.");
-            room.skipDisconnected(now);
+            if (room.game != null && room.game.turn == seat) room.skipDisconnected(now);
             room.seen[seat] = now;
+            room.skipDisconnected(now);
             if (action == LEAVE) {
                 if (room.game == null || !room.game.over) {
                     if (seat == 0 || room.game != null) rooms.remove(code);
@@ -158,7 +159,6 @@ public final class RoomServer {
                 if (room.game.over) room.finishedAt = now;
                 else room.skipDisconnected(now);
             } else if (action != POLL) throw new Rejected("Perintah tidak dikenal.");
-            if (action == POLL) room.skipDisconnected(now);
         }
         out.writeUTF("");
         if (action == LEAVE || (action == POLL && revision == room.revision)) {
