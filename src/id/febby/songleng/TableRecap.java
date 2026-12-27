@@ -56,6 +56,16 @@ final class TableRecap {
         return points > 0 ? "+" + points : Integer.toString(points);
     }
 
+    String championTitle() {
+        StringBuilder winners = new StringBuilder();
+        for (int p : standings) {
+            if (ranks[p] != 1) break;
+            if (winners.length() > 0) winners.append(", ");
+            winners.append(names[p]);
+        }
+        return (ranks[standings[1]] == 1 ? "Juara bersama" : "Juara pertandingan") + "\n" + winners;
+    }
+
     String summary() {
         StringBuilder text = new StringBuilder("Peringkat akhir");
         for (int p : standings) {

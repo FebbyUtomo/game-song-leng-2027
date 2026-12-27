@@ -148,7 +148,7 @@ final class RoomApi {
         }
     }
 
-    private static Game readGame(DataInputStream in, State state) throws IOException {
+    static Game readGame(DataInputStream in, State state) throws IOException {
         Game game = new Game(state.names, in.readUTF());
         game.turn = index(in, SEATS);
         game.round = in.readInt();

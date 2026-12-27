@@ -1,5 +1,6 @@
 package id.febby.songleng;
 
+import java.io.*;
 import java.net.InetSocketAddress;
 import java.util.*;
 import java.util.concurrent.*;
@@ -164,7 +165,40 @@ public final class RoomTest {
         System.out.println("Complete table, PASS reset and identical scores: " + rounds);
     }
 
+    private static Game view(Game game, int seat) throws IOException {
+        State state = new State();
+        state.seat = seat;
+        for (int p = 0; p < SEATS; p++) state.names[p] = game.name(p);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        writeGame(new DataOutputStream(bytes), game, seat);
+        return readGame(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())), state);
+    }
+
+    private static void bonus(int expected, Integer... cards) throws IOException {
+        Game game = new Game(new Random(123));
+        game.turn = 3;
+        game.opened[3] = cards.length < Game.HAND_SIZE;
+        List<Integer> hand = new ArrayList<>(Arrays.asList(cards));
+        Collections.sort(hand);
+        game.hands.set(3, hand);
+        if (expected == 50) game.table.add(new Game.Group(Arrays.asList(1, 2, 3), true, -1));
+        List<Game.Move> options = view(game, 3).moves();
+        int move = options.indexOf(Game.hint(options));
+        if (expected == 150) check(move == options.size() - 1 && options.get(move).openingSong());
+        game.play(game.moves().get(move));
+        for (int seat = 0; seat < SEATS; seat++) {
+            Game result = view(game, seat);
+            check(result.over && result.bonus[3] == expected && result.points(3) == expected);
+            check(result.table.size() == game.table.size());
+            check(result.pointDetails(3).equals(game.pointDetails(3)));
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        bonus(50, 4);
+        bonus(100, 1, 2, 3);
+        bonus(100, 9, 22, 35);
+        bonus(150, 1, 2, 3, 4, 1, 2, 3, 4, 14, 15, 16, 27, 28, 29, 9, 22, 35, 40, 42, Game.JOKER);
         AtomicLong clock = new AtomicLong();
         RoomServer local = new RoomServer(new InetSocketAddress("127.0.0.1", 0), clock::get);
         server = args.length == 0 ? "http://127.0.0.1:" + local.start() : args[0];
