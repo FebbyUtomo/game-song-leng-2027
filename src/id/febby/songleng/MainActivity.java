@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private static final int FILL = -1, AUTO = -2;
     private final Handler timer = new Handler();
     private final ArrayList<Integer> selected = new ArrayList<>();
+    private final CardMotion motion = new CardMotion();
     private Game game;
     private RoomSession room;
     private EditText[] nameFields;
@@ -61,6 +62,7 @@ public class MainActivity extends Activity {
             rankOrder = state.getBoolean("rank");
             lastExtension = state.getInt("extension", -1);
             selected.addAll(state.getIntegerArrayList("selected"));
+            motion.restore(game != null ? game : room == null ? null : room.state.game);
             target = state.getInt("target", -1);
         }
         ScrollView page = new ScrollView(this);
@@ -476,6 +478,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         timer.removeCallbacks(bot);
+        motion.beforeRender(root, tableView, game, game == null ? 0 : game.hands.get(me()).size());
         int previousScroll = tableView == null ? 0 : tableView.getScrollY();
         tableView = null;
         root.removeAllViews();
@@ -660,12 +663,12 @@ public class MainActivity extends Activity {
         layers.setLayerInset(1, 0, 0, 0, dp(2));
         card.setBackground(layers);
         card.setElevation(dp(chosen ? 7 : 2));
-        card.setTranslationY(chosen ? -dp(7) : 0);
         card.setContentDescription((c == JOKER ? "Joker" : face(c)) + (chosen ? " dipilih" : ""));
         return card;
     }
 
     private void hand(boolean mine) {
+        screen.setClipChildren(false);
         List<Integer> cards = game.hands.get(me());
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < cards.size(); i++) order.add(i);
@@ -688,6 +691,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, FILL, 1);
                 slot.setMargins(dp(1), dp(10), dp(1), dp(4));
                 bar.addView(card, slot);
+                motion.show(card, index, j, selected.contains(index), dp(7), landscape);
             }
         }
     }
