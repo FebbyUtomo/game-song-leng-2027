@@ -43,6 +43,8 @@ Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan peneri
 
 Untuk meja daring yang selesai, **Rekap akhir** berisi nama, poin per ronde dan total tiap pemain selama 3–10 ronde. Dari Log, pilih **Simpan** untuk memilih lokasi berkas atau **Bagikan** untuk memilih aplikasi. Periksa pratinjau lalu pilih **PNG** atau **JPEG**. Gambar tidak memuat nomor ruang atau isi kartu.
 
+Di layar akhir, Log, dan gambar, peringkat tampil di atas rincian ronde. Total poin tertinggi menempati posisi pertama. Total yang sama berbagi peringkat, misalnya 1, 1, 3, 4, 5.
+
 Uji format ringkasan setelah menjalankan `./build.sh`:
 
 ```sh

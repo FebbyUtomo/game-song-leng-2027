@@ -59,7 +59,8 @@ public final class RecapActivity extends Activity {
     }
 
     private static Bitmap draw(TableRecap recap) {
-        int height = 458 + 102 * recap.scores.length;
+        int rankingHeight = 134 + 66 * recap.standings.length;
+        int height = 458 + rankingHeight + 102 * recap.scores.length;
         Bitmap bitmap = Bitmap.createBitmap(1440, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         canvas.drawColor(INK);
@@ -74,6 +75,24 @@ public final class RecapActivity extends Activity {
         canvas.drawText("Rekap akhir  •  " + recap.scores.length + " ronde", 58, 174, paint);
         paint.setTextAlign(Paint.Align.RIGHT);
         canvas.drawText(recap.date, 1384, 174, paint);
+        paint.setColor(GOLD);
+        canvas.drawText("Total poin", 1340, 270, paint);
+        paint.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText("Peringkat akhir", 88, 270, paint);
+        for (int i = 0; i < recap.standings.length; i++) {
+            int p = recap.standings[i];
+            int top = 294 + i * 66;
+            boolean first = recap.ranks[p] == 1;
+            paint.setColor(first ? GOLD : 0xff135644);
+            canvas.drawRoundRect(40, top, 1400, top + 60, 14, 14, paint);
+            paint.setColor(first ? INK : IVORY);
+            paint.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText(recap.ranks[p] + ".", 88, top + 43, paint);
+            canvas.drawText(recap.names[p], 200, top + 43, paint);
+            paint.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText(TableRecap.signed(recap.totals[p]), 1340, top + 43, paint);
+        }
+        canvas.translate(0, rankingHeight);
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setColor(0xff226450);
         canvas.drawRoundRect(40, 224, 1400, 322, 18, 18, paint);
