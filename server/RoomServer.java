@@ -16,9 +16,13 @@ public final class RoomServer {
     private final Map<String, Room> rooms = new HashMap<>();
     private record Creation(String address, long time) {}
     private final Deque<Creation> creations = new ArrayDeque<>();
+    private record FailedJoin(String address, String player, long time) {}
+    private final Deque<FailedJoin> failedJoins = new ArrayDeque<>();
+    private final Map<String, Long> nextJoin = new HashMap<>();
+    private int waitingJoins;
     private final HttpServer server;
     private final LongSupplier clock;
-    private final ExecutorService workers = new ThreadPoolExecutor(4, 8, 30, TimeUnit.SECONDS,
+    private final ExecutorService workers = new ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(128), new ThreadPoolExecutor.CallerRunsPolicy());
 
     public static void main(String[] args) throws IOException {
@@ -114,8 +118,44 @@ public final class RoomServer {
         creations.addLast(new Creation(address, now));
     }
 
+    private void checkJoin(String address, String player, long now) throws Rejected {
+        while (!failedJoins.isEmpty() && now - failedJoins.getFirst().time() >= 60_000)
+            failedJoins.removeFirst();
+        int network = 0, sameName = 0;
+        for (FailedJoin failure : failedJoins) {
+            if (!failure.address().equals(address)) continue;
+            network++;
+            if (failure.player().equalsIgnoreCase(player)) sameName++;
+        }
+        if (sameName >= 5) throw new Rejected("Terlalu sering gagal bergabung. Coba lagi dalam satu menit.");
+        if (network < 12) return;
+
+        // Pace other names instead of locking out a shared Wi-Fi. Reserve workers for active games.
+        long current = System.nanoTime();
+        nextJoin.values().removeIf(deadline -> deadline - current <= 0);
+        long slot = nextJoin.getOrDefault(address, current);
+        if (slot > current && waitingJoins >= 4) throw new Rejected("Banyak yang bergabung. Coba lagi sebentar.");
+        nextJoin.put(address, slot + TimeUnit.SECONDS.toNanos(1));
+        if (slot == current) return;
+        waitingJoins++;
+        try {
+            long remaining;
+            while ((remaining = slot - System.nanoTime()) > 0)
+                TimeUnit.NANOSECONDS.timedWait(this, remaining);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Rejected("Coba lagi sebentar.");
+        } finally {
+            waitingJoins--;
+        }
+    }
+
     synchronized void request(String address, int action, String code, String token, String input, int revision,
                               int move, DataOutputStream out) throws IOException {
+        if (action == JOIN) {
+            input = name(input);
+            checkJoin(address, input, clock.getAsLong());
+        }
         long now = clock.getAsLong();
         rooms.values().removeIf(room -> room.expired(now));
         if (action == CREATE) {
@@ -132,11 +172,19 @@ public final class RoomServer {
             rooms.put(code, new Room(address, host, now));
         }
         Room room = rooms.get(code);
-        if (room == null) throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
         int seat;
-        if (action == CREATE) seat = 0;
-        else if (action == JOIN) seat = room.join(name(input), now);
+        if (action == JOIN) {
+            try {
+                if (room == null) throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
+                seat = room.join(input, now);
+            } catch (Rejected failed) {
+                if (failedJoins.size() >= 4096) failedJoins.removeFirst();
+                failedJoins.addLast(new FailedJoin(address, input, now));
+                throw failed;
+            }
+        } else if (action == CREATE) seat = 0;
         else {
+            if (room == null) throw new Rejected("Sesi berakhir.");
             seat = Arrays.asList(room.tokens).indexOf(token);
             if (seat < 0) throw new Rejected("Sesi berakhir.");
             if (action == PLAY || action == POLL || action == START && room.game == null) {
