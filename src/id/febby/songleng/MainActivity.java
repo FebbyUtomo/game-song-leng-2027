@@ -273,8 +273,8 @@ public class MainActivity extends Activity {
                 + "Setiap pemain mendapat 19 kartu biasa dan 1 joker. Sisa 7 kartu biasa dan 1 joker disisihkan. Tidak ada ambil atau buang.\n\n"
                 + "1   Buka dengan seri\nPilih minimal tiga kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Satu joker (★) boleh mengganti satu kartu seri.\n\n"
                 + "2   Setelah membuka\nTiap giliran, turunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau sambung satu kartu biasa ke kelompok mana pun di meja. Ketuk baris meja untuk memilih tujuan.\n\n"
-                + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat. Bila semua lewat berturut-turut, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
-                + "4   Poin sisa kartu\nJoker (★ dan A♠★) bernilai −50. As lainnya, K, Q, dan J bernilai 10. Kartu 2–10 sesuai angka. Poin tidak menentukan pemenang.\n\n"
+                + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat dan tunggu pembagian kartu berikutnya. Bila semua sudah lewat, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
+                + "4   Poin akhir\nLENG +50. Semua kartu di tangan mengurangi poin: joker (★ dan A♠★) −50, As lainnya, K, Q, J −10, kartu 2–10 dikurangi sesuai angka.\n\n"
                 + "Petunjuk memilihkan langkah. Ketuk kartu terpilih untuk membatalkan pilihan.")
             .setPositiveButton("Mengerti", null).show();
     }
@@ -340,7 +340,8 @@ public class MainActivity extends Activity {
         showTable(mine, focus, previousScroll);
         nextPanel();
         String message;
-        if (!mine) message = "Giliran " + game.name(game.turn);
+        if (game.passed[0]) message = "Sudah lewat. Tunggu ronde berikutnya.";
+        else if (!mine) message = "Giliran " + game.name(game.turn);
         else if (options.isEmpty()) message = "Tidak ada langkah. Tekan Lewat.";
         else if (choice != null) message = choice.group == null ? "Sambung ke kelompok " + (choice.target + 1)
                 : choice.group.label();
@@ -487,8 +488,9 @@ public class MainActivity extends Activity {
                 16, MINT), FILL, dp(compact ? 36 : 48));
         nextPanel();
         for (int p = 0; p < PLAYERS; p++) {
+            int points = game.points(p);
             TextView summary = label(game.name(p) + " · " + game.hands.get(p).size()
-                    + " kartu · " + game.points(p) + " poin", 16, GOLD);
+                    + " kartu · " + (points > 0 ? "+" : "") + points + " poin", 16, GOLD);
             summary.setPadding(0, dp(10), 0, dp(3));
             screen.addView(summary, FILL, AUTO);
             screen.addView(label(game.pointDetails(p), 14, IVORY), FILL, AUTO);

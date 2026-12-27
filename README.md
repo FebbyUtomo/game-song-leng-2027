@@ -14,9 +14,8 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah:
 - Khusus versi ini, setiap pemain mendapat tepat satu dari enam kartu pengganti secara acak dan 19 kartu biasa. Satu kartu pengganti dan tujuh kartu biasa tidak dimainkan. Kocok ulang sampai semua punya seri pembuka.
 - Tiap pemain membuka dengan minimal tiga kartu berurutan satu lambang. As bisa rendah atau tinggi, bukan K–A–2. Satu joker dapat mengisi satu posisi kosong per seri. Tanda ★ menunjukkan posisi tetap joker.
 - Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan tiga atau empat kartu senilai berbeda lambang, atau sambungkan satu kartu biasa ke kelompok di meja. Pilih baris yang dituju bila ada beberapa kemungkinan. Tanpa ambil atau buang.
-- Lewat hanya jika tidak ada langkah. Yang habis duluan menang. Setelah lima kali lewat berturut-turut, yang paling sedikit sisanya menang; jika sama, seri.
-
-- Hasil akhir merinci poin setiap kartu yang masih di tangan. Joker cetak dan As sekop bernilai −50, As lainnya serta K, Q, J bernilai 10, dan kartu 2–10 sesuai angka. Contoh: ★ + K♠ + 7♠ = −50 + 10 + 7 = −33 poin. Poin tidak menentukan pemenang.
+- Lewat hanya jika tidak ada langkah. Pemain yang sudah lewat menunggu pembagian kartu berikutnya, meskipun ada sambungan baru. Yang habis duluan menang. Bila semua sudah lewat, yang paling sedikit sisanya menang; jika sama, seri.
+- LENG memberi +50 poin. Semua kartu tersisa mengurangi poin: joker cetak dan As sekop −50, As lainnya serta K, Q, J −10, dan kartu 2–10 sesuai angka. Contoh: ★ + K♠ + 7♠ = −50 − 10 − 7 = −67 poin.
 
 ## Membuat APK uji
 

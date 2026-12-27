@@ -21,6 +21,8 @@ final class Game implements Serializable {
     private final String[] names;
     final List<Group> table = new ArrayList<>();
     final boolean[] opened = new boolean[PLAYERS];
+    final boolean[] passed = new boolean[PLAYERS];
+    final int[] bonus = new int[PLAYERS];
     final String[] last = new String[PLAYERS];
     final List<Integer> reserve = new ArrayList<>();
     int turn, passes, round = 1;
@@ -262,10 +264,10 @@ final class Game implements Serializable {
         if (over) return;
         List<Integer> hand = hands.get(turn);
         if (move == null) {
+            passed[turn] = true;
             passes++;
             last[turn] = "Lewat";
         } else {
-            passes = 0;
             opened[turn] = true;
             for (Integer card : move.cards) hand.remove(card);
             if (move.target < 0) {
@@ -280,26 +282,33 @@ final class Game implements Serializable {
             }
         }
         over = hand.isEmpty() || passes == PLAYERS;
+        if (hand.isEmpty()) bonus[turn] = 50;
         if (!over) {
-            turn = (turn + 1) % PLAYERS;
-            if (turn == 0) round++;
+            do {
+                turn = (turn + 1) % PLAYERS;
+                if (turn == 0) round++;
+            } while (passed[turn]);
         }
     }
 
     private static int cardPoints(int card) {
         if (card == JOKER || card == WILD_ACE) return -50;
         int rank = card % 13 + 1;
-        return rank == 1 || rank >= 10 ? 10 : rank;
+        return rank == 1 || rank >= 10 ? -10 : -rank;
     }
 
     int points(int player) {
-        int total = 0;
+        int total = bonus[player];
         for (int card : hands.get(player)) total += cardPoints(card);
         return total;
     }
 
     String pointDetails(int player) {
         StringBuilder details = new StringBuilder();
+        if (bonus[player] != 0) {
+            details.append(bonus[player] == 50 ? "LENG" : "SONG")
+                    .append(" (+").append(bonus[player]).append(')');
+        }
         for (int card : hands.get(player)) {
             if (details.length() > 0) details.append(" + ");
             details.append(face(card)).append(" (").append(cardPoints(card)).append(')');
