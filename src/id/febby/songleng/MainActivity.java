@@ -485,8 +485,8 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Cara bermain")
             .setMessage("Leng lima pemain • Dua dek, 108 kartu. Ada 6 kartu pengganti: 4 joker cetak dan 2 As sekop. Hanya As sekop yang menjadi joker.\n\n"
                 + "Ronde pertama: 19 kartu biasa dan 1 joker per pemain. Mulai ronde kedua, semua 108 kartu dikocok bersama. Tiap pemain mendapat 20 kartu dengan nol, satu, atau lebih joker. Delapan kartu disisihkan. Tidak ada ambil atau buang.\n\n"
-                + "1   Buka dengan seri\nPilih minimal tiga kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Satu joker (★) boleh mengganti satu kartu seri.\n\n"
-                + "2   Setelah membuka\nTiap giliran, turunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau sambung satu kartu biasa ke kelompok mana pun di meja. Ketuk baris meja untuk memilih tujuan.\n\n"
+                + "1   Buka dengan seri\nPilih 3–5 kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Seri baru boleh memakai maksimal satu joker (★).\n\n"
+                + "2   Setelah membuka\nTurunkan satu seri baru atau tiga atau empat kartu senilai berlambang berbeda. Untuk menyambung, ketuk baris tujuan. Pada seri, tambahkan 1–2 kartu tanpa celah di satu atau kedua ujung, maksimal 5 kartu per baris. Turunkan 3–5 kartu berurutan sebagai seri baru. Pada kelompok senilai, tambahkan satu kartu senilai, termasuk kartu yang sama dari dek kedua. Joker boleh menyambung kelompok senilai atau mengisi ujung atas atau bawah seri meski sudah ada joker.\n\n"
                 + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat dan tunggu pembagian kartu berikutnya. Bila semua sudah lewat, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
                 + "4   Poin akhir\nLENG +50 jika kartu habis dengan menyambung. SONG +100 jika habis dengan seri atau kelompok senilai. SONG awal +150 jika semua 20 kartu bisa diturunkan sekaligus pada giliran pertamamu, termasuk satu seri pembuka. Gunakan Petunjuk untuk memilih semuanya.\n\n"
                 + "Semua kartu di tangan mengurangi poin:\nJoker cetak dan As sekop: −50 per kartu.\nAs lainnya, K, Q, J: −10 per kartu.\nKartu 2–10: dikurangi sesuai angka.\n\n"
@@ -594,9 +594,12 @@ public class MainActivity extends Activity {
             List<Move> placements = new ArrayList<>();
             List<String> labels = new ArrayList<>();
             for (Move move : options) {
-                if (move.cards.equals(choice.cards)) {
+                if ((target < 0 || move.target == target) && move.cards.equals(choice.cards)) {
+                    String label = move.target < 0 ? move.group.label()
+                            : "#" + (move.target + 1) + " · " + move.extended.label();
+                    if (labels.contains(label)) continue;
                     placements.add(move);
-                    labels.add(move.group.label());
+                    labels.add(label);
                 }
             }
             if (placements.size() > 1) {
@@ -726,7 +729,7 @@ public class MainActivity extends Activity {
                 TextView card = handCard(cards.get(index), selected.contains(index));
                 if (mine) card.setOnClickListener(v -> {
                     if (!selected.remove((Integer) index)) selected.add(index);
-                    if (selected.size() != 1) target = -1;
+                    if (selected.isEmpty() || selected.size() >= 3) target = -1;
                     render();
                 });
                 LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, FILL, 1);
@@ -750,7 +753,15 @@ public class MainActivity extends Activity {
         if (move.openingSong()) {
             for (int i = 0; i < HAND_SIZE; i++) selected.add(i);
         } else {
-            for (int card : move.cards) selected.add(game.hands.get(me()).indexOf(card));
+            List<Integer> hand = game.hands.get(me());
+            for (int card : move.cards) {
+                for (int i = 0; i < hand.size(); i++) {
+                    if (hand.get(i) == card && !selected.contains(i)) {
+                        selected.add(i);
+                        break;
+                    }
+                }
+            }
         }
         render();
     }

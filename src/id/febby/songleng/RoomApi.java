@@ -14,6 +14,7 @@ final class RoomApi {
     static final int MIN_ROUNDS = 3, DEFAULT_ROUNDS = 5, MAX_ROUNDS = 10;
     static final int BREAK_SECONDS = 15;
     static final int VERSION = 1;
+    static final int EXTENSION_RULES = 2;
     static final String PATH = "/song-leng/room";
 
     static final class Rejected extends IOException {
@@ -64,6 +65,10 @@ final class RoomApi {
         out.writeInt(move);
         if (action == JOIN) out.writeBoolean(true); // Can continue after a completed deal.
         if (action == PLAY) out.writeBoolean(true); // Can choose either type of joker.
+        if (action == CREATE || action == JOIN || action == PLAY) {
+            if (action == CREATE) out.writeBoolean(false); // Reserved action flag.
+            out.writeByte(EXTENSION_RULES);
+        }
 
         HttpURLConnection http = (HttpURLConnection) new URL(server + PATH).openConnection();
         http.setInstanceFollowRedirects(false);
@@ -102,6 +107,8 @@ final class RoomApi {
                     for (int[] row : state.scores)
                         for (int i = 0; i < SEATS; i++) row[i] = in.readInt();
                 }
+                // Older servers end the response after scores. Move indices must agree.
+                if (state.game != null) state.game.expandedExtensions = in.read() == EXTENSION_RULES;
                 return state;
             }
         } finally {
@@ -132,8 +139,20 @@ final class RoomApi {
         out.writeByte(game.table.size());
         for (Game.Group group : game.table) {
             out.writeBoolean(group.run);
-            out.writeByte(group.wildFace);
-            out.writeByte(group.wildCard);
+            // Keep the original face/card pair for old rooms. Only new rooms allow multiple jokers.
+            if (group.jokers.isEmpty()) {
+                out.writeByte(-1);
+                out.writeByte(-1);
+            } else {
+                if (group.jokers.size() > 1) {
+                    out.writeByte(-2);
+                    out.writeByte(group.jokers.size());
+                }
+                for (int face : group.jokers.keySet()) {
+                    out.writeByte(face);
+                    out.writeByte(group.physical(face));
+                }
+            }
             out.writeByte(group.faces.size());
             for (int face : group.faces) out.writeByte(face);
         }
@@ -169,11 +188,21 @@ final class RoomApi {
             boolean run = in.readBoolean();
             int wild = in.readByte();
             int wildCard = in.readByte();
-            List<Integer> faces = new ArrayList<>();
-            int count = index(in, 14);
+            Game.Group group = new Game.Group(Collections.emptyList(), run, wild, wildCard);
+            if (wild == -2) {
+                if (!run || wildCard < 2 || wildCard > Game.MAX_RUN) throw new IOException();
+                for (int j = 0; j < wildCard; j++) {
+                    int face = index(in, Game.JOKER);
+                    int joker = index(in, Game.WILD_ACE + 1);
+                    if (joker < Game.JOKER || group.jokers.put(face, joker) != null) throw new IOException();
+                }
+            }
+            List<Integer> faces = group.faces;
+            int count = index(in, run ? 14 : 15);
             if (count < 3) throw new IOException();
-            for (int j = 0; j < count; j++) faces.add(index(in, Game.JOKER));
-            game.table.add(new Game.Group(faces, run, wild, wildCard));
+            for (int j = 0; j < count; j++) faces.add(index(in, run ? Game.JOKER : Game.WILD_ACE + 1));
+            if (!faces.containsAll(group.jokers.keySet())) throw new IOException();
+            game.table.add(group);
         }
         int seats = in.read();
         if (seats == -1) {

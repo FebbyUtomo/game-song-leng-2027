@@ -83,7 +83,7 @@ public final class RoomServer {
                 DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
                 if (in.readUnsignedByte() != VERSION) throw new Rejected("Versi aplikasi berbeda.");
                 request(clientAddress(exchange), in.readUnsignedByte(), in.readUTF(), in.readUTF(), in.readUTF(),
-                        in.readInt(), in.readInt(), in.read() == 1, out);
+                        in.readInt(), in.readInt(), in.read() == 1, in.read() == EXTENSION_RULES, out);
             } catch (Rejected e) {
                 out.writeUTF(e.getMessage());
             } catch (EOFException | UTFDataFormatException e) {
@@ -144,7 +144,8 @@ public final class RoomServer {
     }
 
     synchronized void request(String address, int action, String code, String token, String input, int revision,
-                              int move, boolean supportsActionExtension, DataOutputStream out) throws IOException {
+                              int move, boolean supportsActionExtension, boolean expandedExtensions,
+                              DataOutputStream out) throws IOException {
         if (action == JOIN) {
             input = name(input);
             checkJoin(address, clock.getAsLong());
@@ -167,7 +168,7 @@ public final class RoomServer {
                 if (!code.matches("[0-9]{8}")) throw new Rejected("Nomor ruang harus 8 digit.");
                 if (rooms.containsKey(code)) throw new Rejected("Nomor ruang sudah dipakai. Pilih nomor lain.");
             }
-            rooms.put(code, new Room(address, host, now, rounds));
+            rooms.put(code, new Room(address, host, now, rounds, !singleDeal && expandedExtensions));
         }
         Room room = rooms.get(code);
         int seat;
@@ -176,6 +177,8 @@ public final class RoomServer {
                 if (room == null) throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
                 if (room.rounds > 1 && !supportsActionExtension)
                     throw new Rejected("Perbarui APK untuk masuk ke meja multironde.");
+                if (room.expandedExtensions && !expandedExtensions)
+                    throw new Rejected("Perbarui APK untuk memakai aturan sambung baru.");
                 seat = room.join(input, now);
             } catch (Rejected failed) {
                 if (failedJoins.size() >= 4096) failedJoins.removeFirst();
@@ -208,6 +211,8 @@ public final class RoomServer {
             } else if (action == PLAY) {
                 if (room.revision != revision || room.game == null || room.game.over ||
                         room.game.turn != seat) throw new Rejected("Giliran telah berubah.");
+                if (room.expandedExtensions && !expandedExtensions)
+                    throw new Rejected("Perbarui APK untuk memakai aturan sambung baru.");
                 List<Game.Move> options = room.game.moves();
                 // APK 1.5/1.6 index moves with only the wild ace when both jokers are held.
                 if (!supportsActionExtension && room.game.hands.get(seat).contains(Game.WILD_ACE))
@@ -238,6 +243,7 @@ public final class RoomServer {
             out.writeUTF(room.tableId);
             out.writeByte(room.scores.size());
             for (int[] row : room.scores) for (int points : row) out.writeInt(points);
+            out.writeByte(room.expandedExtensions ? EXTENSION_RULES : 0);
         }
     }
 
@@ -245,6 +251,7 @@ public final class RoomServer {
         final String creator;
         final String tableId = UUID.randomUUID().toString();
         final int rounds;
+        final boolean expandedExtensions;
         final List<int[]> scores = new ArrayList<>();
         final String[] names = new String[SEATS], tokens = new String[SEATS];
         final long[] seen = new long[SEATS];
@@ -252,7 +259,8 @@ public final class RoomServer {
         long finishedAt;
         Game game;
 
-        Room(String address, String host, long now, int rounds) {
+        Room(String address, String host, long now, int rounds, boolean expandedExtensions) {
+            this.expandedExtensions = expandedExtensions;
             creator = address;
             this.rounds = rounds;
             names[0] = host;
@@ -281,6 +289,7 @@ public final class RoomServer {
 
         void deal() {
             game = new Game(RANDOM, names, scores.size() + 1);
+            game.expandedExtensions = expandedExtensions;
             revision++;
         }
 
