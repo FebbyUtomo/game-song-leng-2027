@@ -25,7 +25,7 @@ public final class WebServer {
 
     public static void main(String[] args) throws IOException {
         var app = new WebServer("https://song-leng.onrender.com");
-        var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 8170), 32);
+        var http = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("web.port", 8170)), 32);
         http.createContext("/", app::handle);
         http.setExecutor(Executors.newFixedThreadPool(8));
         http.start();
@@ -66,13 +66,15 @@ public final class WebServer {
                     case "/" -> "text/html";
                     case "/game.js" -> "text/javascript";
                     case "/style.css" -> "text/css";
+                    case "/manifest.webmanifest" -> "application/manifest+json";
+                    case "/icon-192.png", "/icon-512.png" -> "image/png";
                     default -> null;
                 };
                 if (type == null) {
                     request.sendResponseHeaders(404, -1);
                     return;
                 }
-                request.getResponseHeaders().set("Content-Type", type + "; charset=utf-8");
+                request.getResponseHeaders().set("Content-Type", type.equals("image/png") ? type : type + "; charset=utf-8");
                 data = Files.readAllBytes(Path.of(path.equals("/") ? "web/index.html" : "web" + path));
             }
             request.sendResponseHeaders(200, data.length);

@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let table, busy = false, timer, target = -1, selected = new Set(), byRank = false;
+let table, busy, timer, target = -1, selected = new Set(), byRank = false;
 function element(tag, text, cls) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -54,9 +54,12 @@ $('leave').onclick = () => {
 };
 
 async function send(op, extra = {}) {
-  if (busy) return;
+  if (busy) {
+    if (busy === 'poll' && op !== 'poll') notice('Sedang menyegarkan meja. Ketuk lagi sebentar.');
+    return;
+  }
   clearTimeout(timer);
-  busy = true;
+  busy = op;
   if (op !== 'poll') notice('Menghubungkan…');
   try {
     const response = await fetch('/game', {
