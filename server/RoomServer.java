@@ -7,6 +7,7 @@ import java.net.InetSocketAddress;
 import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.LongSupplier;
 import static id.febby.songleng.RoomApi.*;
 
 public final class RoomServer {
@@ -16,6 +17,7 @@ public final class RoomServer {
     private record Creation(String address, long time) {}
     private final Deque<Creation> creations = new ArrayDeque<>();
     private final HttpServer server;
+    private final LongSupplier clock;
     private final ExecutorService workers = new ThreadPoolExecutor(4, 8, 30, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(128), new ThreadPoolExecutor.CallerRunsPolicy());
 
@@ -25,6 +27,11 @@ public final class RoomServer {
     }
 
     RoomServer(InetSocketAddress address) throws IOException {
+        this(address, () -> System.nanoTime() / 1_000_000L);
+    }
+
+    RoomServer(InetSocketAddress address, LongSupplier clock) throws IOException {
+        this.clock = clock;
         server = HttpServer.create(address, 64);
         server.createContext(PATH, this::handle);
         server.createContext("/", exchange -> {
@@ -72,7 +79,7 @@ public final class RoomServer {
                 DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
                 if (in.readUnsignedByte() != VERSION) throw new Rejected("Versi aplikasi berbeda.");
                 request(clientAddress(exchange), in.readUnsignedByte(), in.readUTF(), in.readUTF(), in.readUTF(),
-                        in.readInt(), in.readInt(), out, System.nanoTime() / 1_000_000L);
+                        in.readInt(), in.readInt(), out);
             } catch (Rejected e) {
                 out.writeUTF(e.getMessage());
             } catch (EOFException | UTFDataFormatException e) {
@@ -108,7 +115,8 @@ public final class RoomServer {
     }
 
     synchronized void request(String address, int action, String code, String token, String input, int revision,
-                              int move, DataOutputStream out, long now) throws IOException {
+                              int move, DataOutputStream out) throws IOException {
+        long now = clock.getAsLong();
         rooms.values().removeIf(room -> room.expired(now));
         if (action == CREATE) {
             if (rooms.size() >= 500) throw new Rejected("Server penuh. Coba lagi nanti.");
@@ -125,6 +133,7 @@ public final class RoomServer {
         else {
             seat = Arrays.asList(room.tokens).indexOf(token);
             if (seat < 0) throw new Rejected("Sesi berakhir.");
+            room.skipDisconnected(now);
             room.seen[seat] = now;
             if (action == LEAVE) {
                 if (room.game == null || !room.game.over) {
@@ -147,7 +156,9 @@ public final class RoomServer {
                 room.game.play(move == -1 ? null : options.get(move));
                 room.revision++;
                 if (room.game.over) room.finishedAt = now;
+                else room.skipDisconnected(now);
             } else if (action != POLL) throw new Rejected("Perintah tidak dikenal.");
+            if (action == POLL) room.skipDisconnected(now);
         }
         out.writeUTF("");
         if (action == LEAVE || (action == POLL && revision == room.revision)) {
@@ -196,11 +207,33 @@ public final class RoomServer {
             revision++;
         }
 
+        private static final long TIMEOUT = 120_000L;
+
+        void skipDisconnected(long now) {
+            if (game == null || game.over || now - seen[game.turn] <= TIMEOUT) return;
+            // Pause instead of playing an entire round of passes in an empty room.
+            if (now - lastContact() > TIMEOUT) return;
+            while (!game.over && now - seen[game.turn] > TIMEOUT) {
+                int player = game.turn;
+                game.play(null);
+                game.last[player] = "PASS";
+                revision++;
+                if (game.over) finishedAt = now;
+            }
+        }
+
+        long lastContact() {
+            long last = seen[0];
+            for (long time : seen) last = Math.max(last, time);
+            return last;
+        }
+
         boolean expired(long now) {
-            if (game != null && game.over) return now - finishedAt > 120000;
+            if (game != null) return game.over ? now - finishedAt > TIMEOUT
+                    : now - lastContact() > 600_000L;
             for (int i = 0; i < SEATS; i++) {
-                if (tokens[i] != null && now - seen[i] > 120000) {
-                    if (i == 0 || game != null) return true;
+                if (tokens[i] != null && now - seen[i] > TIMEOUT) {
+                    if (i == 0) return true;
                     remove(i);
                 }
             }

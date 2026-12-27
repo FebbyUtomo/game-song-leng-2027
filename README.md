@@ -14,7 +14,9 @@ APK tidak menyertakan layanan publik. Setelah server di bawah dihosting:
 2. **Bagikan undangan** ke empat teman. Masing-masing memasukkan alamat server yang sama, nama berbeda dan kode delapan karakter, lalu **Gabung**. Jangan bagikan kode di tempat umum.
 3. Setelah lima orang terhubung termasuk pembuat, pembuat memilih **Mulai permainan**. Nama terkunci sejak masuk. Server membagikan kartu dan memeriksa giliran; pemain lain hanya melihat jumlah kartu lawan.
 
-Tetap buka aplikasi selama bermain. Koneksi yang putus sementara dicoba lagi. Setelah dua menit tanpa kabar, kursi tamu di lobi dikosongkan. Jika pembuat lobi atau siapa pun yang sudah bermain keluar atau terputus lebih dari dua menit, ruang ditutup. Setelah permainan selesai, setiap perangkat harus menerima hasil dalam dua menit agar tercatat di log lokal.
+Selama pertandingan, pemain yang terputus lebih dari dua menit (termasuk pembuat) otomatis **PASS** pada gilirannya. Nama, kartu, dan kursinya tetap tersimpan. Biarkan aplikasi terbuka agar sesi yang sama tersambung kembali. Pemain bisa melanjutkan pada giliran berikutnya. PASS otomatis dihitung seperti Lewat biasa; lima kali lewat berturut-turut tetap mengakhiri permainan sesuai aturan.
+
+Jika semua pemain terputus, permainan dijeda dan ruang ditutup setelah sepuluh menit tanpa koneksi. Memilih **Keluar** secara sengaja saat bermain tetap menutup ruang. Di lobi, setelah dua menit tanpa kabar, kursi tamu dikosongkan atau ruang ditutup jika pembuatnya yang terputus. Setelah permainan selesai, setiap perangkat harus menerima hasil dalam dua menit agar tercatat di log lokal.
 
 ### Menjalankan server
 

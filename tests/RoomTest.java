@@ -3,6 +3,7 @@ package id.febby.songleng;
 import java.net.InetSocketAddress;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 import static id.febby.songleng.RoomApi.*;
 
 public final class RoomTest {
@@ -27,8 +28,40 @@ public final class RoomTest {
         return call(server, JOIN, code, "", name, 0, 0);
     }
 
+    private static void disconnects(AtomicLong clock) throws Exception {
+        State[] players = new State[SEATS];
+        players[0] = call(server, CREATE, "", "", "Host", 0, 0);
+        for (int i = 1; i < SEATS; i++) players[i] = join(players[0].code, "Tamu " + i);
+        State start = send(players[0], START, 0);
+        clock.addAndGet(120_000);
+        State guest = send(players[1], POLL, 0);
+        check(guest.game.turn == 0 && guest.revision == start.revision);
+        clock.incrementAndGet();
+        State after = send(guest, POLL, 0);
+        check(!after.game.over && after.game.turn == 1 && after.game.last[0].equals("PASS"));
+        check(after.revision == start.revision + 1 && send(after, POLL, 0) == null);
+        reject(() -> join(start.code, "Pengganti"));
+        reject(() -> send(start, PLAY, 0));
+        State host = send(start, POLL, 0);
+        check(host.game.hands.get(0).equals(start.game.hands.get(0)));
+        check(Arrays.equals(host.names, start.names) && host.game.matchId.equals(start.game.matchId));
+        State round = send(after, PLAY, 0);
+        check(round.game.turn == 0 && round.game.round == 2 && round.game.passes == 3);
+        for (int i = 2; i < SEATS; i++) check(round.game.last[i].equals("PASS"));
+        State resumed = send(host, POLL, 0);
+        State played = send(resumed, PLAY, 0);
+        check(played.game.turn == 1 && played.game.passes == 0 && !played.game.over);
+        clock.addAndGet(120_001);
+        State wake = send(players[1], POLL, 0);
+        check(wake.game.turn == 1 && wake.revision == played.revision && !wake.game.over);
+        clock.addAndGet(600_001);
+        reject(() -> send(wake, POLL, 0));
+        System.out.println("Disconnect PASS and reconnection passed");
+    }
+
     public static void main(String[] args) throws Exception {
-        RoomServer local = new RoomServer(new InetSocketAddress("127.0.0.1", 0));
+        AtomicLong clock = new AtomicLong();
+        RoomServer local = new RoomServer(new InetSocketAddress("127.0.0.1", 0), clock::get);
         server = args.length == 0 ? "http://127.0.0.1:" + local.start() : args[0];
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
@@ -106,6 +139,10 @@ public final class RoomTest {
             send(other, LEAVE, 0);
             reject(() -> send(waiting, POLL, 0));
             System.out.println("RoomTest passed: 5 players, " + turns + " turns");
+            if (args.length == 0) {
+                clock.addAndGet(60_000);
+                disconnects(clock);
+            }
         } finally {
             pool.shutdownNow();
             if (args.length == 0) local.stop();
