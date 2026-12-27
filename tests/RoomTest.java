@@ -111,6 +111,7 @@ public final class RoomTest {
         int[][] scores = new int[rounds][SEATS];
         for (int r = 0; r < rounds; r++) {
             check(current.roundNumber() == r + 1 && current.rounds == rounds);
+            check(current.game.expandedExtensions);
             check(deals.add(current.game.matchId) && current.tableId.equals(host.tableId));
             check(current.game.passes == 0 && !current.game.passed[0] && current.game.turn == 0);
             for (List<Integer> hand : current.game.hands) check(hand.size() == 20);
@@ -196,6 +197,7 @@ public final class RoomTest {
 
     public static void main(String[] args) throws Exception {
         bonus(50, 4);
+        bonus(50, 4, 5);
         bonus(100, 1, 2, 3);
         bonus(100, 9, 22, 35);
         bonus(150, 1, 2, 3, 4, 1, 2, 3, 4, 14, 15, 16, 27, 28, 29, 9, 22, 35, 40, 42, Game.JOKER);

@@ -64,6 +64,10 @@ final class RoomApi {
         out.writeInt(move);
         if (action == JOIN) out.writeBoolean(true); // Can continue after a completed deal.
         if (action == PLAY) out.writeBoolean(true); // Can choose either type of joker.
+        if (action == CREATE || action == JOIN || action == PLAY) {
+            if (action == CREATE) out.writeBoolean(false); // Reserved action flag.
+            out.writeBoolean(true); // Supports two-card runs and duplicate set extensions.
+        }
 
         HttpURLConnection http = (HttpURLConnection) new URL(server + PATH).openConnection();
         http.setInstanceFollowRedirects(false);
@@ -102,6 +106,8 @@ final class RoomApi {
                     for (int[] row : state.scores)
                         for (int i = 0; i < SEATS; i++) row[i] = in.readInt();
                 }
+                // Older servers end the response after scores. Move indices must agree.
+                if (state.game != null) state.game.expandedExtensions = in.read() == 1;
                 return state;
             }
         } finally {

@@ -46,8 +46,59 @@ public class GameTest {
         check(g.accepts(8) && g.accepts(12) && !g.accepts(13) && !g.accepts(JOKER));
         Group high = new Group(Arrays.asList(11,12,0), true, -1);
         check(!high.accepts(1) && high.accepts(10));
-        Group set = new Group(Arrays.asList(0,13,26), false, -1);
-        check(set.accepts(39) && !set.accepts(0) && !set.accepts(40));
+        Group set = new Group(Arrays.asList(1,14,27), false, -1);
+        check(set.accepts(40) && set.accepts(1) && !set.accepts(41));
+    }
+
+    private static Game onTable(boolean run, List<Integer> faces, Integer... cards) {
+        Game game = deal(cards);
+        game.opened[0] = true;
+        game.table.add(new Group(faces, run, -1));
+        return game;
+    }
+
+    private static void extensions() {
+        List<Integer> middle = Arrays.asList(4, 5, 6);
+        for (Game game : Arrays.asList(onTable(true, middle, 2, 3),
+                onTable(true, middle, 7, 8), onTable(true, middle, 3, 7),
+                onTable(true, Arrays.asList(22, 23, 24), 13, 25))) {
+            Move best = hint(game.moves());
+            check(best.target == 0 && best.cards.size() == 2);
+            check(game.table.get(0).faces.size() == 3);
+            game.play(best);
+            List<Integer> row = game.table.get(0).faces;
+            check(game.over && game.points(0) == 50 && row.size() == 5);
+            for (int i = 1; i < row.size(); i++)
+                check(row.get(i) % 13 == (row.get(i - 1) + 1) % 13);
+        }
+        for (Game invalid : Arrays.asList(onTable(true, middle, 7, 9),
+                onTable(true, middle, 7, 7), onTable(true, middle, 7, 21),
+                onTable(true, middle, 3, WILD_ACE), onTable(true, middle, 7, JOKER),
+                onTable(true, Arrays.asList(23, 24, 25), 13, 14)))
+            for (Move m : invalid.moves()) check(m.target < 0 || m.cards.size() == 1);
+
+        Game three = onTable(true, middle, 7, 8, 9);
+        for (Move m : three.moves()) check(m.target < 0 || m.cards.size() <= 2);
+        three.play(hint(three.moves()));
+        check(three.table.size() == 2 && three.points(0) == 100);
+
+        Game set = onTable(false, Arrays.asList(6, 19, 32, 45), 6, 19);
+        check(set.moves().size() == 2);
+        set.play(hint(set.moves()));
+        check(set.turn == 1 && set.hands.get(0).size() == 1);
+        check(!set.table.get(0).accepts(6) && set.table.get(0).accepts(19));
+        set.opened[1] = true;
+        set.hands.set(1, new ArrayList<>(Arrays.asList(19)));
+        set.play(hint(set.moves()));
+        check(set.table.get(0).faces.size() == 6 && set.points(1) == 50);
+
+        Game old = onTable(true, middle, 3, 7, 10);
+        old.table.add(new Group(Arrays.asList(10, 23, 36), false, -1));
+        old.expandedExtensions = false;
+        check(old.moves().size() == 2 && hint(old.moves()).cards.size() == 1);
+        old.opened[0] = false;
+        old.expandedExtensions = true;
+        check(old.moves().isEmpty());
     }
 
     private static void finishingBonuses() {
@@ -111,7 +162,9 @@ public class GameTest {
         game.hands.get(0).add(10);
         check(game.guidance(Arrays.asList(3), 0, game.moves()).equals("No. 1 · Sambung dengan J♠."));
         game.table.add(new Group(Arrays.asList(2, 15, 28, 41), false, -1));
-        check(game.guidance(Arrays.asList(3), 1, game.moves()).contains("penuh"));
+        check(game.guidance(Arrays.asList(3), 1, game.moves()).contains("Tak ada kartu"));
+        game.hands.get(0).add(15);
+        check(game.guidance(Collections.emptyList(), 1, game.moves()).contains("bernilai 3"));
     }
 
     private static void skipPassedPlayers() {
@@ -189,7 +242,7 @@ public class GameTest {
             int[] left = counts.clone();
             for (List<Integer> hand : game.hands) for (int card : hand) left[card]--;
             for (Group group : game.table) {
-                check(new HashSet<>(group.faces).size() == group.faces.size());
+                if (group.run) check(new HashSet<>(group.faces).size() == group.faces.size());
                 for (int i = 0; i < group.faces.size(); i++) {
                     int card = group.faces.get(i);
                     left[card == group.wildFace ? group.wildCard : card]--;
@@ -227,6 +280,7 @@ public class GameTest {
         }
         check(passes.over && passes.result().equals("Dian menang!"));
         combinations();
+        extensions();
         scoring();
         finishingBonuses();
         skipPassedPlayers();

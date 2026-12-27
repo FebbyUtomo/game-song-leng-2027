@@ -32,6 +32,7 @@ final class Game implements Serializable {
     int turn, passes, round = 1;
     boolean over;
     boolean legacyServer;
+    boolean expandedExtensions = true;
 
     Game(Random random) {
         this(random, NAMES);
@@ -132,25 +133,31 @@ final class Game implements Serializable {
         }
 
         boolean accepts(int card) {
-            if (card >= JOKER || faces.contains(card)) return false;
+            if (card >= JOKER) return false;
             int first = faces.get(0);
-            if (!run) return first % 13 == card % 13;
-            if (first / 13 != card / 13 || faces.size() == 13) return false;
+            if (!run) return first % 13 == card % 13 && Collections.frequency(faces, card) < 2;
+            if (first / 13 != card / 13 || faces.size() == 13 || faces.contains(card)) return false;
             int low = first % 13;
             int next = low + faces.size();
             return card % 13 == low - 1 || (next <= 13 && card % 13 == next % 13);
         }
 
-        String extensionGuide(List<Integer> hand) {
+        void extend(int card) {
+            if (run && card == faces.get(0) - 1) faces.add(0, card);
+            else faces.add(card);
+        }
+
+        String extensionGuide(List<Integer> hand, boolean expanded) {
             List<String> ends = new ArrayList<>();
             boolean full = true;
             for (int c = 1; c < JOKER; c++) {
-                if (!accepts(c)) continue;
+                if (!accepts(c) || (!expanded && faces.contains(c))) continue;
                 full = false;
                 if (hand.contains(c)) ends.add(face(c));
             }
             if (full) return "Kelompok penuh. Pilih kelompok lain.";
             if (ends.isEmpty()) return "Tak ada kartu di tanganmu yang bisa menyambung.";
+            if (!run) return "Sambung satu kartu bernilai " + RANKS[faces.get(0) % 13] + ".";
             return "Sambung dengan " + ends.get(0) + (ends.size() == 2 ? " atau " + ends.get(1) : "") + ".";
         }
     }
@@ -184,6 +191,11 @@ final class Game implements Serializable {
             group = null;
             groups = Collections.emptyList();
             cards.add(card);
+        }
+
+        Move(int target, int first, int second) {
+            this(target, Math.min(first, second));
+            cards.add(Math.max(first, second));
         }
     }
 
@@ -266,8 +278,18 @@ final class Game implements Serializable {
         }
         if (opened[turn]) {
             for (int i = 0; i < table.size(); i++) {
+                Group group = table.get(i);
                 for (int card : hand) {
-                    if (table.get(i).accepts(card)) options.add(new Move(i, card));
+                    if (!group.accepts(card) || (!expandedExtensions && group.faces.contains(card))) continue;
+                    options.add(new Move(i, card));
+                    if (!expandedExtensions || !group.run) continue;
+                    Group extended = new Group(group.faces, true, group.wildFace, group.wildCard);
+                    extended.extend(card);
+                    for (int second : hand) {
+                        // Either end can be played first; offer a split pair only once.
+                        if (extended.accepts(second) && (card < second || !group.accepts(second)))
+                            options.add(new Move(i, card, second));
+                    }
                 }
             }
         }
@@ -286,10 +308,14 @@ final class Game implements Serializable {
 
     String guidance(List<Integer> cards, int target, List<Move> options) {
         if (target >= 0) {
-            if (cards.size() > 1) return "Sambung hanya satu kartu. Batalkan pilihan lainnya.";
-            return "No. " + (target + 1) + " · " + table.get(target).extensionGuide(hands.get(turn));
+            Group group = table.get(target);
+            if (cards.size() > 1 && !group.run) return "Sambung satu kartu senilai saja.";
+            if (cards.size() > 1 && !expandedExtensions) return "Meja versi lama: sambung satu kartu saja.";
+            if (cards.size() > 2) return "Maksimal dua kartu. Turunkan seri baru untuk tiga kartu atau lebih.";
+            if (cards.size() == 2) return "Pilih dua kartu satu lambang tanpa celah di ujung seri.";
+            return "No. " + (target + 1) + " · " + group.extensionGuide(hands.get(turn), expandedExtensions);
         }
-        if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau sambung satu kartu."
+        if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau pilih baris untuk menyambung."
                 : "Buka dengan 3+ kartu berurutan satu lambang.";
         if (Collections.frequency(cards, JOKER) + Collections.frequency(cards, WILD_ACE) > 1)
             return "Gunakan satu joker saja per seri.";
@@ -339,9 +365,16 @@ final class Game implements Serializable {
             } else {
                 Group g = table.get(move.target);
                 int card = move.cards.get(0);
-                if (g.run && card == g.faces.get(0) - 1) g.faces.add(0, card);
-                else g.faces.add(card);
-                last[turn] = "+" + face(card);
+                if (move.cards.size() == 2) {
+                    // Selections are sorted by face, not by distance from the run.
+                    int first = g.accepts(card) ? 0 : 1;
+                    g.extend(move.cards.get(first));
+                    g.extend(move.cards.get(1 - first));
+                    last[turn] = "+2 kartu";
+                } else {
+                    g.extend(card);
+                    last[turn] = "+" + face(card);
+                }
             }
         }
         over = hand.isEmpty() || passes == PLAYERS;
