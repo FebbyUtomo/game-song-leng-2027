@@ -628,10 +628,23 @@ public class MainActivity extends Activity {
         for (int i = game.table.size() - 1; i >= 0; i--) {
             int index = i;
             String cards = game.table.get(i).label();
-            TextView line = label((i + 1) + "   │   " + cards, cards.length() > 30 ? 13 : 17, INK);
-            line.setPadding(dp(6), dp(6), dp(6), dp(6));
-            line.setMinHeight(dp(46));
-            line.setBackground(box(i == focus ? GOLD : IVORY, INK, 10));
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setContentDescription("Kelompok " + (i + 1) + ": " + cards);
+            TextView number = label(String.valueOf(i + 1), 14, 0xffffffff);
+            GradientDrawable badge = new GradientDrawable();
+            badge.setShape(GradientDrawable.OVAL);
+            badge.setColor(0xff103975);
+            badge.setStroke(dp(1), i == focus ? GOLD : 0xff82b9f5);
+            number.setBackground(badge);
+            LinearLayout.LayoutParams circle = new LinearLayout.LayoutParams(dp(34), dp(34));
+            circle.setMargins(dp(3), 0, dp(6), 0);
+            line.addView(number, circle);
+            TextView sequence = label(cards, cards.length() > 30 ? 13 : 17, INK);
+            sequence.setPadding(dp(6), dp(6), dp(6), dp(6));
+            sequence.setMinHeight(dp(46));
+            sequence.setBackground(box(i == focus ? GOLD : IVORY, INK, 10));
+            line.addView(sequence, new LinearLayout.LayoutParams(0, AUTO, 1));
             if (mine && game.opened[me()]) line.setOnClickListener(v -> {
                 target = target == index ? -1 : index;
                 render();
