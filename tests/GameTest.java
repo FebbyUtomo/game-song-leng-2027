@@ -22,7 +22,7 @@ public class GameTest {
         check(hint(game.moves()).cards.size() == 4);
         game.play(hint(game.moves()));
         check(game.over && game.result().equals("Kamu menang!"));
-        check(game.points(0) == 50 && game.pointDetails(0).equals("LENG (+50)"));
+        check(game.points(0) == 100 && game.pointDetails(0).equals("SONG (+100)"));
         check(deal(0, 1, 2).moves().size() == 1);
         check(deal(11, 12, 0).moves().size() == 1);
         check(deal(12, 0, 1).moves().isEmpty());
@@ -48,6 +48,36 @@ public class GameTest {
         check(!high.accepts(1) && high.accepts(10));
         Group set = new Group(Arrays.asList(0,13,26), false, -1);
         check(set.accepts(39) && !set.accepts(0) && !set.accepts(40));
+    }
+
+    private static void finishingBonuses() {
+        Game leng = deal(4);
+        leng.opened[0] = true;
+        leng.table.add(new Group(Arrays.asList(1, 2, 3), true, -1));
+        leng.play(hint(leng.moves()));
+        check(leng.over && leng.points(0) == 50 && leng.pointDetails(0).equals("LENG (+50)"));
+
+        for (Game song : Arrays.asList(deal(1, 2, JOKER), deal(5, 18, 31))) {
+            song.opened[0] = true;
+            song.play(hint(song.moves()));
+            check(song.over && song.points(0) == 100 && song.pointDetails(0).equals("SONG (+100)"));
+        }
+
+        Game opening = deal(1, 2, 3, 4, 1, 2, 3, 4, 14, 15, 16, 27, 28, 29, 9, 22, 35, 40, 42, JOKER);
+        opening.turn = 3;
+        Collections.swap(opening.hands, 0, 3);
+        Move all = hint(opening.moves());
+        check(all.openingSong() && all.group.run && all.cards.size() == HAND_SIZE);
+        opening.play(all);
+        check(opening.over && opening.hands.get(3).isEmpty() && opening.points(3) == 150);
+        check(opening.pointDetails(3).equals("SONG awal (+150)"));
+        check(opening.table.size() == all.groups.size());
+        check(opening.points(0) < 0);
+
+        Game setsOnly = deal(1,14,27,40, 3,16,29,42, 5,18,31,44, 7,20,33,46, 9,22,35,48);
+        check(setsOnly.moves().isEmpty());
+        Game leftover = deal(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 51);
+        check(!hint(leftover.moves()).openingSong());
     }
 
     private static void scoring() {
@@ -198,6 +228,7 @@ public class GameTest {
         check(passes.over && passes.result().equals("Dian menang!"));
         combinations();
         scoring();
+        finishingBonuses();
         skipPassedPlayers();
         feedback();
         Random random = new Random(2027);

@@ -4,8 +4,10 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 final class Game implements Serializable {
     static final int JOKER = 52;
@@ -147,19 +149,32 @@ final class Game implements Serializable {
 
     static final class Move {
         final Group group;
+        final List<Group> groups;
         final int target;
         final List<Integer> cards = new ArrayList<>();
 
         Move(Group group) {
-            this.group = group;
+            this(Collections.singletonList(group));
+        }
+
+        Move(List<Group> groups) {
+            this.groups = groups;
+            group = groups.get(0);
             target = -1;
-            for (int c : group.faces) cards.add(c == group.wildFace ? group.wildCard : c);
+            for (Group part : groups) {
+                for (int c : part.faces) cards.add(c == part.wildFace ? part.wildCard : c);
+            }
             Collections.sort(cards);
+        }
+
+        boolean openingSong() {
+            return groups.size() > 1;
         }
 
         Move(int target, int card) {
             this.target = target;
             group = null;
+            groups = Collections.emptyList();
             cards.add(card);
         }
     }
@@ -210,10 +225,37 @@ final class Game implements Serializable {
         if (hand.contains(WILD_ACE)) moves.add(new Move(new Group(run, true, replacement, WILD_ACE)));
     }
 
+    // Start with a run. Thereafter some group must cover the first remaining card.
+    private static boolean partition(List<Integer> left, List<Move> candidates,
+                                     List<Group> groups, Set<List<Integer>> failed) {
+        if (left.isEmpty()) return true;
+        if (left.size() < 3 || failed.contains(left)) return false;
+        for (Move candidate : candidates) {
+            if (groups.isEmpty() ? !candidate.group.run : !candidate.cards.contains(left.get(0))) continue;
+            if (!left.containsAll(candidate.cards)) continue;
+            List<Integer> rest = new ArrayList<>(left);
+            for (Integer card : candidate.cards) rest.remove(card);
+            groups.add(candidate.group);
+            if (partition(rest, candidates, groups, failed)) return true;
+            groups.remove(groups.size() - 1);
+        }
+        failed.add(left);
+        return false;
+    }
+
     List<Move> moves() {
         if (over) return Collections.emptyList();
         List<Integer> hand = hands.get(turn);
-        List<Move> options = newGroups(hand, opened[turn]);
+        boolean firstTurn = !opened[turn] && !passed[turn] && hand.size() == HAND_SIZE;
+        List<Move> options = newGroups(hand, opened[turn] || firstTurn);
+        if (firstTurn) {
+            List<Group> groups = new ArrayList<>();
+            boolean song = partition(hand, options, groups, new HashSet<>());
+            List<Move> candidates = options;
+            options = new ArrayList<>();
+            for (Move move : candidates) if (move.group.run) options.add(move);
+            if (song) options.add(new Move(groups));
+        }
         if (opened[turn]) {
             for (int i = 0; i < table.size(); i++) {
                 for (int card : hand) {
@@ -248,7 +290,7 @@ final class Game implements Serializable {
         }
         Move closest = null;
         for (Move move : options) {
-            if (move.group == null || !move.cards.containsAll(cards)) continue;
+            if (move.group == null || move.openingSong() || !move.cards.containsAll(cards)) continue;
             if (closest == null || move.cards.size() < closest.cards.size()
                     || (move.cards.size() == closest.cards.size() && hasJoker(closest.cards)
                     && !hasJoker(move.cards))) closest = move;
@@ -284,7 +326,7 @@ final class Game implements Serializable {
             opened[turn] = true;
             for (Integer card : move.cards) hand.remove(card);
             if (move.target < 0) {
-                table.add(move.group);
+                table.addAll(move.groups);
                 last[turn] = "+" + move.cards.size() + " kartu";
             } else {
                 Group g = table.get(move.target);
@@ -295,7 +337,9 @@ final class Game implements Serializable {
             }
         }
         over = hand.isEmpty() || passes == PLAYERS;
-        if (hand.isEmpty()) bonus[turn] = 50;
+        if (move != null && hand.isEmpty()) {
+            bonus[turn] = move.openingSong() ? 150 : move.target >= 0 ? 50 : 100;
+        }
         if (!over) {
             do {
                 turn = (turn + 1) % PLAYERS;
@@ -319,7 +363,7 @@ final class Game implements Serializable {
     String pointDetails(int player) {
         StringBuilder details = new StringBuilder();
         if (bonus[player] != 0) {
-            details.append(bonus[player] == 50 ? "LENG" : "SONG")
+            details.append(bonus[player] == 150 ? "SONG awal" : bonus[player] == 50 ? "LENG" : "SONG")
                     .append(" (+").append(bonus[player]).append(')');
         }
         for (int card : hands.get(player)) {

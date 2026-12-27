@@ -274,7 +274,8 @@ public class MainActivity extends Activity {
                 + "1   Buka dengan seri\nPilih minimal tiga kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Satu joker (★) boleh mengganti satu kartu seri.\n\n"
                 + "2   Setelah membuka\nTiap giliran, turunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau sambung satu kartu biasa ke kelompok mana pun di meja. Ketuk baris meja untuk memilih tujuan.\n\n"
                 + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat dan tunggu pembagian kartu berikutnya. Bila semua sudah lewat, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
-                + "4   Poin akhir\nLENG +50. Semua kartu di tangan mengurangi poin: joker (★ dan A♠★) −50, As lainnya, K, Q, J −10, kartu 2–10 dikurangi sesuai angka.\n\n"
+                + "4   Poin akhir\nLENG +50 jika kartu habis dengan menyambung. SONG +100 jika habis dengan seri atau kelompok senilai. SONG awal +150 jika semua 20 kartu bisa diturunkan sekaligus pada giliran pertamamu, termasuk satu seri pembuka. Gunakan Petunjuk untuk memilih semuanya.\n\n"
+                + "Semua kartu di tangan mengurangi poin: joker (★ dan A♠★) −50, As lainnya, K, Q, J −10, kartu 2–10 dikurangi sesuai angka.\n\n"
                 + "Petunjuk memilihkan langkah. Ketuk kartu terpilih untuk membatalkan pilihan.")
             .setPositiveButton("Mengerti", null).show();
     }
@@ -343,6 +344,7 @@ public class MainActivity extends Activity {
         if (game.passed[0]) message = "Sudah lewat. Tunggu ronde berikutnya.";
         else if (!mine) message = "Giliran " + game.name(game.turn);
         else if (options.isEmpty()) message = "Tidak ada langkah. Tekan Lewat.";
+        else if (choice != null && choice.openingSong()) message = "SONG awal +150 · Turunkan semua 20 kartu";
         else if (choice != null) message = choice.group == null ? "Sambung ke kelompok " + (choice.target + 1)
                 : choice.group.label();
         else message = game.guidance(values, target, options);
@@ -478,7 +480,11 @@ public class MainActivity extends Activity {
     private void suggest(Move move) {
         clear();
         target = move.target;
-        for (int card : move.cards) selected.add(game.hands.get(0).indexOf(card));
+        if (move.openingSong()) {
+            for (int i = 0; i < HAND_SIZE; i++) selected.add(i);
+        } else {
+            for (int card : move.cards) selected.add(game.hands.get(0).indexOf(card));
+        }
         render();
     }
 
