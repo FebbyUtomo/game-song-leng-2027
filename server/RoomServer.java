@@ -16,7 +16,7 @@ public final class RoomServer {
     private final Map<String, Room> rooms = new HashMap<>();
     private record Creation(String address, long time) {}
     private final Deque<Creation> creations = new ArrayDeque<>();
-    private record FailedJoin(String address, String player, long time) {}
+    private record FailedJoin(String address, long time) {}
     private final Deque<FailedJoin> failedJoins = new ArrayDeque<>();
     private final Map<String, Long> nextJoin = new HashMap<>();
     private int waitingJoins;
@@ -118,19 +118,12 @@ public final class RoomServer {
         creations.addLast(new Creation(address, now));
     }
 
-    private void checkJoin(String address, String player, long now) throws Rejected {
+    private void checkJoin(String address, long now) throws Rejected {
         while (!failedJoins.isEmpty() && now - failedJoins.getFirst().time() >= 60_000)
             failedJoins.removeFirst();
-        int network = 0, sameName = 0;
-        for (FailedJoin failure : failedJoins) {
-            if (!failure.address().equals(address)) continue;
-            network++;
-            if (failure.player().equalsIgnoreCase(player)) sameName++;
-        }
-        if (sameName >= 5) throw new Rejected("Terlalu sering gagal bergabung. Coba lagi dalam satu menit.");
-        if (network < 12) return;
+        if (failedJoins.stream().filter(f -> f.address().equals(address)).limit(5).count() < 5) return;
 
-        // Pace other names instead of locking out a shared Wi-Fi. Reserve workers for active games.
+        // Pace requests instead of locking out a shared Wi-Fi. Reserve workers for active games.
         long current = System.nanoTime();
         nextJoin.values().removeIf(deadline -> deadline - current <= 0);
         long slot = nextJoin.getOrDefault(address, current);
@@ -154,7 +147,7 @@ public final class RoomServer {
                               int move, DataOutputStream out) throws IOException {
         if (action == JOIN) {
             input = name(input);
-            checkJoin(address, input, clock.getAsLong());
+            checkJoin(address, clock.getAsLong());
         }
         long now = clock.getAsLong();
         rooms.values().removeIf(room -> room.expired(now));
@@ -179,7 +172,7 @@ public final class RoomServer {
                 seat = room.join(input, now);
             } catch (Rejected failed) {
                 if (failedJoins.size() >= 4096) failedJoins.removeFirst();
-                failedJoins.addLast(new FailedJoin(address, input, now));
+                failedJoins.addLast(new FailedJoin(address, now));
                 throw failed;
             }
         } else if (action == CREATE) seat = 0;

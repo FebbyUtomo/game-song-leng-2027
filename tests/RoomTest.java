@@ -31,20 +31,10 @@ public final class RoomTest {
     private static void joinLimits(AtomicLong clock, ExecutorService pool) throws Exception {
         State host = call(server, CREATE, "", "", "Uji", 0, 0);
         for (int i = 0; i < 5; i++) reject(() -> join("00000000", "Pemain"));
-        try {
-            join(host.code, " pemain ");
-            throw new AssertionError("Expected cooldown");
-        } catch (Rejected expected) {
-            check(expected.getMessage().contains("satu menit"));
-        }
-        for (int i = 0; i < 7; i++) {
-            String name = "Tamu " + i;
-            reject(() -> join("00000000", name));
-        }
         long before = System.nanoTime();
         List<Future<State>> joining = new ArrayList<>();
         for (int i = 1; i < SEATS; i++) {
-            String name = "Teman " + i;
+            String name = i == 1 ? "Pemain" : "Teman " + i;
             joining.add(pool.submit(() -> join(host.code, name)));
         }
         for (Future<State> f : joining) check(f.get().seat > 0);
@@ -55,7 +45,7 @@ public final class RoomTest {
         State lobby = call(server, CREATE, "", "", "Uji", 0, 0);
         check(join(lobby.code, "Pemain").count() == 2);
         send(lobby, LEAVE, 0);
-        System.out.println("Join cooldown, shared Wi-Fi and recovery passed");
+        System.out.println("Join pacing, same-name retry and shared Wi-Fi passed");
     }
 
     private static void disconnects(AtomicLong clock) throws Exception {
