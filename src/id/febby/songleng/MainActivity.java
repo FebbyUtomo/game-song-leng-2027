@@ -269,13 +269,13 @@ public class MainActivity extends Activity {
 
     private void rules() {
         new AlertDialog.Builder(this).setTitle("Cara bermain")
-            .setMessage("Leng lima pemain • Dua dek, 108 kartu. Ada 6 kartu pengganti: 4 joker cetak (★) dan 2 As sekop (A♠★).\n\n"
+            .setMessage("Leng lima pemain • Dua dek, 108 kartu. Ada 6 kartu pengganti: 4 joker cetak dan 2 As sekop. Hanya As sekop yang menjadi joker.\n\n"
                 + "Ronde pertama: 19 kartu biasa dan 1 joker per pemain. Mulai ronde kedua, semua 108 kartu dikocok bersama. Tiap pemain mendapat 20 kartu dengan nol, satu, atau lebih joker. Delapan kartu disisihkan. Tidak ada ambil atau buang.\n\n"
                 + "1   Buka dengan seri\nPilih minimal tiga kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Satu joker (★) boleh mengganti satu kartu seri.\n\n"
                 + "2   Setelah membuka\nTiap giliran, turunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau sambung satu kartu biasa ke kelompok mana pun di meja. Ketuk baris meja untuk memilih tujuan.\n\n"
                 + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat dan tunggu pembagian kartu berikutnya. Bila semua sudah lewat, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
                 + "4   Poin akhir\nLENG +50 jika kartu habis dengan menyambung. SONG +100 jika habis dengan seri atau kelompok senilai. SONG awal +150 jika semua 20 kartu bisa diturunkan sekaligus pada giliran pertamamu, termasuk satu seri pembuka. Gunakan Petunjuk untuk memilih semuanya.\n\n"
-                + "Semua kartu di tangan mengurangi poin: joker (★ dan A♠★) −50, As lainnya, K, Q, J −10, kartu 2–10 dikurangi sesuai angka.\n\n"
+                + "Semua kartu di tangan mengurangi poin:\nJoker cetak dan As sekop: −50 per kartu.\nAs lainnya, K, Q, J: −10 per kartu.\nKartu 2–10: dikurangi sesuai angka.\n\n"
                 + "Petunjuk memilihkan langkah. Ketuk kartu terpilih untuk membatalkan pilihan.")
             .setPositiveButton("Mengerti", null).show();
     }
