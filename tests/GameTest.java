@@ -22,6 +22,7 @@ public class GameTest {
         check(hint(game.moves()).cards.size() == 4);
         game.play(hint(game.moves()));
         check(game.over && game.result().equals("Kamu menang!"));
+        check(game.points(0) == 100 && game.pointDetails(0).equals("SONG (+100)"));
         check(deal(0, 1, 2).moves().size() == 1);
         check(deal(11, 12, 0).moves().size() == 1);
         check(deal(12, 0, 1).moves().isEmpty());
@@ -49,6 +50,55 @@ public class GameTest {
         check(set.accepts(39) && !set.accepts(0) && !set.accepts(40));
     }
 
+    private static void finishingBonuses() {
+        Game leng = deal(4);
+        leng.opened[0] = true;
+        leng.table.add(new Group(Arrays.asList(1, 2, 3), true, -1));
+        leng.play(hint(leng.moves()));
+        check(leng.over && leng.points(0) == 50 && leng.pointDetails(0).equals("LENG (+50)"));
+
+        for (Game song : Arrays.asList(deal(1, 2, JOKER), deal(5, 18, 31))) {
+            song.opened[0] = true;
+            song.play(hint(song.moves()));
+            check(song.over && song.points(0) == 100 && song.pointDetails(0).equals("SONG (+100)"));
+        }
+
+        Game opening = deal(1, 2, 3, 4, 1, 2, 3, 4, 14, 15, 16, 27, 28, 29, 9, 22, 35, 40, 42, JOKER);
+        opening.turn = 3;
+        Collections.swap(opening.hands, 0, 3);
+        Move all = hint(opening.moves());
+        check(all.openingSong() && all.group.run && all.cards.size() == HAND_SIZE);
+        opening.play(all);
+        check(opening.over && opening.hands.get(3).isEmpty() && opening.points(3) == 150);
+        check(opening.pointDetails(3).equals("SONG awal (+150)"));
+        check(opening.table.size() == all.groups.size());
+        check(opening.points(0) < 0);
+
+        Game setsOnly = deal(1,14,27,40, 3,16,29,42, 5,18,31,44, 7,20,33,46, 9,22,35,48);
+        check(setsOnly.moves().isEmpty());
+        Game leftover = deal(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 51);
+        check(!hint(leftover.moves()).openingSong());
+    }
+
+    private static void scoring() {
+        Game game = deal(JOKER, 12, 6);
+        check(game.points(0) == -67);
+        check(game.pointDetails(0).equals("★ (−50) + K♠ (−10) + 7♠ (−7)"));
+        game.hands.set(1, Arrays.asList(WILD_ACE, 13, 23, 24, 25));
+        check(game.points(1) == -90 && game.pointDetails(1).startsWith("A♠★ (−50)"));
+        game.hands.set(2, Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 9));
+        check(game.points(2) == -64);
+        game.hands.set(3, Arrays.asList(39, 39, 26));
+        check(game.points(3) == -30);
+        game.over = true;
+        game.passes = PLAYERS;
+        check(game.result().equals("Seri!"));
+        game.hands.set(4, Arrays.asList(10, 11));
+        check(game.result().equals("Dian menang!"));
+        game.hands.get(0).clear();
+        check(game.points(0) == 0 && game.pointDetails(0).equals("Tidak ada kartu"));
+    }
+
     private static void feedback() {
         Game game = deal(3, 4, 5, 5, 18, JOKER, JOKER);
         check(game.guidance(Arrays.asList(3, 4), -1, game.moves()).contains("6♠"));
@@ -64,19 +114,65 @@ public class GameTest {
         check(game.guidance(Arrays.asList(3), 1, game.moves()).contains("penuh"));
     }
 
-    private static void simulate(Random random) {
-        Game game = new Game(random);
-        int[] counts = new int[53];
+    private static void skipPassedPlayers() {
+        Game game = deal(4);
+        game.opened[0] = true;
+        game.hands.set(1, new ArrayList<>(Arrays.asList(1, 2, 3, 9)));
+        check(game.moves().isEmpty());
+        game.play(null);
+        game.play(hint(game.moves()));
+        check(game.passes == 1 && game.passed[0] && game.table.get(0).accepts(4));
+        for (int i = 2; i < PLAYERS; i++) game.play(null);
+        check(game.round == 2 && game.turn == 1 && game.passes == 4);
+        game.play(null);
+        check(game.over && game.passes == PLAYERS && game.result().equals("Seri!"));
+        check(game.points(0) == -5 && game.points(1) == -10);
+    }
+
+    private static void laterDeals() {
+        Game mixed = deal(1, 2, JOKER, WILD_ACE);
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            check(mixed.moves().stream().anyMatch(m -> m.cards.equals(Arrays.asList(1, 2, joker))));
+        }
+        Random random = new Random(2028);
+        Set<String> deals = new HashSet<>();
+        boolean none = false, one = false, multiple = false;
+        for (int i = 0; i < 100000; i++) {
+            Game game = new Game(random, NAMES, 2 + i % 9);
+            check(deals.add(game.hands.toString()));
+            for (List<Integer> hand : game.hands) {
+                int count = Collections.frequency(hand, JOKER) + Collections.frequency(hand, WILD_ACE);
+                none |= count == 0;
+                one |= count == 1;
+                multiple |= count > 1;
+            }
+        }
+        check(none && one && multiple);
+    }
+
+    private static void simulate(Random random, int roundNumber) {
+        Game game = new Game(random, NAMES, roundNumber);
+        check(game.hands.size() == 5 && game.reserve.size() == 8);
+        int[] counts = new int[54];
         for (List<Integer> hand : game.hands) {
             check(hand.size() == 20);
-            for (int card : hand) check(++counts[card] <= (card == JOKER ? 4 : 2));
+            if (roundNumber == 1)
+                check(Collections.frequency(hand, JOKER) + Collections.frequency(hand, WILD_ACE) == 1);
+            for (int card : hand) counts[card]++;
         }
+        if (roundNumber == 1) check(hasJoker(game.reserve));
+        int[] deck = counts.clone();
+        for (int card : game.reserve) deck[card]++;
+        check(deck[0] == 0 && deck[WILD_ACE] == 2 && deck[JOKER] == 4);
+        for (int c = 1; c < JOKER; c++) check(deck[c] == 2);
         int turns = 0;
         while (!game.over) {
-            check(++turns <= 324);
+            check(!game.passed[game.turn]);
+            check(++turns <= PLAYERS * (HAND_SIZE + 1));
             int turn = game.turn;
+            int round = game.round;
             List<Move> moves = game.moves();
-            if (!game.opened[turn]) check(!moves.isEmpty());
+            if (roundNumber == 1 && !game.opened[turn]) check(!moves.isEmpty());
             Move m = random.nextBoolean() || moves.isEmpty() ? hint(moves)
                     : moves.get(random.nextInt(moves.size()));
             if (m != null) {
@@ -84,13 +180,19 @@ public class GameTest {
                 check(game.hands.get(turn).containsAll(m.cards));
             }
             game.play(m);
+            check(game.passed[turn] == (m == null));
+            if (!game.over) {
+                int next = (turn + 1) % PLAYERS;
+                while (game.passed[next]) next = (next + 1) % PLAYERS;
+                check(game.turn == next && game.round == round + (next <= turn ? 1 : 0));
+            }
             int[] left = counts.clone();
             for (List<Integer> hand : game.hands) for (int card : hand) left[card]--;
             for (Group group : game.table) {
                 check(new HashSet<>(group.faces).size() == group.faces.size());
                 for (int i = 0; i < group.faces.size(); i++) {
                     int card = group.faces.get(i);
-                    left[card == group.wildFace ? JOKER : card]--;
+                    left[card == group.wildFace ? group.wildCard : card]--;
                     int first = group.faces.get(0);
                     if (group.run) {
                         check(first / 13 == card / 13);
@@ -98,17 +200,43 @@ public class GameTest {
                     } else check(first % 13 == card % 13);
                 }
             }
-            check(Arrays.equals(left, new int[53]));
+            check(Arrays.equals(left, new int[54]));
         }
-        check(game.passes == 4 || game.hands.get(game.turn).isEmpty());
+        check(game.passes == 5 || game.hands.get(game.turn).isEmpty());
         check(game.moves().isEmpty());
     }
 
     public static void main(String[] args) {
+        String[] names = {" Eka ", "Ayu", "Bima", "Citra", "Dian"};
+        Game named = new Game(new Random(2), names);
+        names[0] = "   ";
+        check(named.name(0).equals("Eka") && Game.nameError(names, 0) != null);
+        names[0] = "AYU";
+        check(Game.nameError(names, 1) != null);
+        named.hands.get(0).clear();
+        check(named.result().equals("Eka menang!"));
+        Game ace = deal(14, 16, WILD_ACE);
+        ace.play(hint(ace.moves()));
+        check(ace.over && ace.table.get(0).wildFace == 15);
+        check(!ace.table.get(0).accepts(WILD_ACE));
+        Game passes = deal(1, 2);
+        for (int i = 0; i < PLAYERS; i++) {
+            passes.hands.set(i, new ArrayList<>(i == 4 ? Arrays.asList(1) : Arrays.asList(1, 2)));
+            check(!passes.over && passes.moves().isEmpty());
+            passes.play(null);
+        }
+        check(passes.over && passes.result().equals("Dian menang!"));
         combinations();
+        scoring();
+        finishingBonuses();
+        skipPassedPlayers();
         feedback();
         Random random = new Random(2027);
-        for (int i = 0; i < 1000; i++) simulate(random);
-        System.out.println("Aturan dan 1.000 simulasi lulus.");
+        laterDeals();
+        for (int i = 0; i < 1000; i++) {
+            simulate(random, 1);
+            simulate(random, 2 + i % 9);
+        }
+        System.out.println("Aturan, 100.000 kocokan lanjutan dan 2.000 simulasi lulus.");
     }
 }

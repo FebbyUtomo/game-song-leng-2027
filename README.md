@@ -1,17 +1,65 @@
 # SONG LENG
 
-Permainan kartu Android berbahasa Indonesia untuk satu pemain melawan Ayu, Bima, dan Citra. Tanpa akun, iklan, izin internet, atau pembelian. Android 6.0 (API 23) atau lebih baru.
+Permainan kartu Android berbahasa Indonesia untuk lima pemain online atau satu pemain melawan empat komputer. Android 6.0 (API 23) atau lebih baru. Izin internet hanya digunakan untuk mode online.
 
 ## Bermain
 
-Pilih **Mulai bermain**. Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
+Pilih **Main luring** dan isi nama. Nama keempat komputer sudah terisi dan boleh diganti. Kelima nama harus berbeda, disimpan di perangkat, dan terkunci selama permainan. Pilih **Main lagi** untuk menyesuaikannya sebelum pertandingan berikutnya.
+
+## Ruang online
+
+Untuk meja multironde, server dan kelima pemain perlu versi 1.5 atau lebih baru. Ruang yang dibuat oleh aplikasi atau server lama tetap satu ronde; periksa jumlah ronde di lobi.
+
+1. Pilih **Main online**. Alamat awal adalah https://song-leng.onrender.com. Isi nama, masukkan nomor ruang 8 digit atau kosongkan agar dibuat otomatis. Pilih 3–10 ronde (bawaan 5), lalu **Buat ruang**. Aplikasi mengingat alamat dan nama terakhir di perangkat.
+2. **Bagikan undangan** ke empat teman. Pada server yang sama, masing-masing cukup memasukkan nama berbeda dan nomor ruang, lalu **Gabung**. Jangan bagikan nomor di tempat umum. Untuk teman yang masih memakai APK 1.3, pilih nomor otomatis atau hindari 0 dan 1. Server lama hanya membuat kode acak; untuk kode berhuruf, centang **Gabung dengan kode server lama**.
+3. Setelah lima orang terhubung termasuk pembuat, pembuat memilih **Mulai permainan**. Nama terkunci sejak masuk. Server membagikan kartu dan memeriksa giliran; pemain lain hanya melihat jumlah kartu lawan.
+4. Setelah setiap ronde, lihat rincian poin. Server membagikan kartu baru setelah jeda 15 detik jika setidaknya satu pemain masih tersambung. Setelah ronde terakhir, rekap per ronde dan total tiap pemain tersimpan di **Log hasil**. Pilih **Simpan gambar** atau **Bagikan rekap** untuk PNG/JPEG.
+
+Selama pertandingan, pemain yang terputus lebih dari dua menit (termasuk pembuat) otomatis **PASS** pada gilirannya. Nama, kartu, dan kursinya tetap tersimpan. Biarkan aplikasi terbuka agar sesi yang sama tersambung kembali. Setelah PASS, baik otomatis maupun manual, pemain hanya bisa menyimak hingga pembagian kartu berikutnya.
+
+Server baru mengirim status PASS selama permainan, tetapi baru mengirim sisa kartu lawan dan bonus setelah pertandingan selesai. APK 1.3 tetap dapat bermain tanpa menampilkan rincian poin. Jika memakai server lama, aturan giliran mengikuti server tersebut dan aplikasi baru menandai poin yang tidak tersedia.
+
+Jika semua pemain terputus, permainan dijeda dan ruang ditutup setelah sepuluh menit tanpa koneksi. Memilih **Keluar** secara sengaja saat bermain tetap menutup ruang. Di lobi, setelah dua menit tanpa kabar, kursi tamu dikosongkan atau ruang ditutup jika pembuatnya yang terputus. Setelah permainan selesai, setiap perangkat harus menerima hasil dalam dua menit agar tercatat di log lokal.
+
+### Menjalankan server
+
+Gunakan satu layanan web Docker dari akar repositori, dengan HTTPS di depan port HTTP internal (`PORT`, bawaan 8080). Satu instans saja, tanpa database: ruang disimpan di memori dan hilang saat server dimulai ulang. Jangan buka port HTTP langsung ke internet. Untuk penggunaan publik, batasi permintaan di proksi dan jangan catat isi permintaan atau respons. Server menerima nama, menyimpan sesi dan kartu selama permainan; jangan gunakan nama sensitif.
+
+Uji lokal dengan JDK 17 dan Docker tanpa membuka layanan publik:
+
+```sh
+docker build -t song-room .
+docker run --rm -d --name song-room-test -p 127.0.0.1:18137:8080 song-room
+javac -encoding UTF-8 -d build/server src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/RoomServer.java tests/RoomTest.java
+java -cp build/server id.febby.songleng.RoomTest http://127.0.0.1:18137
+docker stop song-room-test
+```
+
+Tanpa Docker, kompilasi seperti di atas dan jalankan RoomTest tanpa argumen untuk membuat server sementara di loopback. APK hanya menerima HTTPS.
+
+### Render Free untuk uji coba
+
+1. [Buka konfigurasi Render](https://render.com/deploy?repo=https://github.com/FebbyUtomo/game-song-leng-2027/tree/devin/1798258582-online-room) dari cabang ruang online. Setelah cabang itu digabung ke `main`, gunakan [konfigurasi utama](https://render.com/deploy?repo=https://github.com/FebbyUtomo/game-song-leng-2027). Jika pemilih cabang tidak mengenali garis miring, gunakan [New Web Service](https://dashboard.render.com/web/new), pilih **Public Git Repository**, masukkan `https://github.com/FebbyUtomo/game-song-leng-2027`, lalu pilih cabang yang memuat server.
+2. Periksa satu **Web Service** Docker, direktori akar, **Free ($0)**, Singapura, pemeriksaan kesehatan `/`, dan deploy otomatis nonaktif. Tanpa database atau disk. Gunakan paket akun gratis tanpa metode pembayaran. Hentikan jika diminta kartu, biaya, atau paket berbayar. [Batas gratis Render](https://render.com/docs/free): 750 jam instans per bulan dibagi dalam satu workspace; bandwidth dan waktu build juga dibatasi. Kelebihan pemakaian bisa ditagih bila ada metode pembayaran.
+3. Sesudah layanan aktif, buka URL HTTPS yang diberikan Render. Tunggu sampai **SONG LENG siap**, lalu gunakan alamat itu di APK. Setelah 15 menit tanpa trafik, layanan tidur dan perlu sekitar satu menit untuk aktif kembali. Ruang tidak bertahan saat layanan tidur atau dimulai ulang.
+
+Server membatasi pembuatan ruang per IP koneksi langsung (5 per 60 detik, maksimal 10 ruang bersamaan). Setelah 5 kegagalan bergabung dalam semenit dari IP yang sama, server melayani permintaan gabung dengan jeda satu detik tanpa mengunci nama atau jaringan. Maksimal empat permintaan dapat menunggu sekaligus. Pemain di belakang proksi yang sama dapat berbagi batas ini. Giliran dan sambung ulang tidak memakai kuota gabung. Gunakan nomor acak dan bagikan secara pribadi; nomor ruang bukan autentikasi identitas.
+
+## Aturan
+
+Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
 
 Ini varian ringkas Leng, bukan aturan baku semua daerah:
 
-- Dua pak remi, termasuk empat joker. Masing-masing mendapat 20 kartu, sisanya tidak dimainkan. Kocok ulang sampai semua punya seri pembuka.
+- Dua dek berisi 108 kartu. Empat joker cetak (★) dan dua As sekop (A♠★) menjadi enam kartu pengganti. Lima pemain masing-masing mendapat 20 kartu; delapan kartu disisihkan. Rujukan: [Pagat](https://www.pagat.com/rummy/joker_karo.html) dan [Nisura](https://nisura.blogspot.com/2012/12/cara-bermain-kartu-leng.html).
+- Ronde pertama tiap meja: setiap pemain mendapat satu dari enam kartu pengganti secara acak dan 19 kartu biasa. Satu kartu pengganti dan tujuh kartu biasa tidak dimainkan. Kocok ulang sampai semua punya seri pembuka.
+- Mulai ronde kedua, kocok bebas seluruh 108 kartu tanpa syarat pembuka. Tiap pemain mendapat 20 kartu dengan nol, satu, atau lebih joker. Delapan kartu disisihkan. Satu ronde meja berbeda dari satu putaran giliran. Permainan luring baru selalu dimulai dari ronde pertama.
+- Untuk kocokan bebas independen dan seragam, peluang mengulang satu susunan lengkap tidak lebih besar dari peluang mengulang tangan pemain pertama. Dari C(108,20) pilihan kartu fisik, paling banyak 4²⁰ pilihan menghasilkan wajah kartu yang sama (maksimal empat salinan per wajah). Batas 4²⁰ / C(108,20) lebih kecil dari 1/100.000. Kartu individual bisa berulang.
 - Tiap pemain membuka dengan minimal tiga kartu berurutan satu lambang. As bisa rendah atau tinggi, bukan K–A–2. Satu joker dapat mengisi satu posisi kosong per seri. Tanda ★ menunjukkan posisi tetap joker.
 - Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan tiga atau empat kartu senilai berbeda lambang, atau sambungkan satu kartu biasa ke kelompok di meja. Pilih baris yang dituju bila ada beberapa kemungkinan. Tanpa ambil atau buang.
-- Lewat hanya jika tidak ada langkah. Yang habis duluan menang. Setelah empat kali lewat berturut-turut, yang paling sedikit sisanya menang; jika sama, seri.
+- Lewat hanya jika tidak ada langkah. Pemain yang sudah lewat menunggu pembagian kartu berikutnya, meskipun ada sambungan baru. Yang habis duluan menang. Bila semua sudah lewat, yang paling sedikit sisanya menang; jika sama, seri.
+- LENG +50 jika kartu terakhir habis lewat Sambung. SONG +100 jika kartu habis dengan seri atau kelompok minimal tiga kartu senilai. SONG awal +150 menggantikan bonus biasa bila semua 20 kartu habis sekaligus pada giliran pertama pemain tersebut. **Petunjuk** memilih seluruh kartu jika bisa dikelompokkan secara sah dengan minimal satu seri pembuka, lalu ketuk **Turunkan**.
+- Semua kartu tersisa mengurangi poin: joker cetak dan As sekop −50, As lainnya serta K, Q, J −10, dan kartu 2–10 sesuai angka. Contoh: ★ + K♠ + 7♠ = −50 − 10 − 7 = −67 poin.
 
 ## Membuat APK uji
 
@@ -30,4 +78,23 @@ APK ini ditandatangani dengan kunci debug lokal untuk dicoba langsung, bukan unt
 mkdir -p build/tests
 javac --release 8 -encoding UTF-8 -d build/tests src/id/febby/songleng/Game.java tests/GameTest.java
 java -cp build/tests id.febby.songleng.GameTest
+```
+
+## Log hasil dan berbagi
+
+Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat ini. Pilih entri untuk melihat waktu, pemenang atau seri, putaran, jumlah kartu tersisa, total poin dan rinciannya untuk kelima pemain. Log lama tetap bisa dibaca tanpa rincian baru.
+
+Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan penerima. Teks menyertakan nama pemain, hasil, dan rincian poin kartu yang tersisa jika tersedia. Tidak ada publikasi otomatis.
+
+Untuk meja daring yang selesai, **Rekap akhir** berisi nama, poin per ronde dan total tiap pemain selama 3–10 ronde. Dari Log, pilih **Simpan** untuk memilih lokasi berkas atau **Bagikan** untuk memilih aplikasi. Periksa pratinjau lalu pilih **PNG** atau **JPEG**. Gambar tidak memuat nomor ruang atau isi kartu.
+
+Di layar akhir, Log, dan gambar, peringkat tampil di atas rincian ronde. Total poin tertinggi menempati posisi pertama. Total yang sama berbagi peringkat, misalnya 1, 1, 3, 4, 5.
+
+Uji format ringkasan setelah menjalankan `./build.sh`:
+
+```sh
+cp="build/classes:${ANDROID_HOME:-$HOME/android}/platforms/android-35/android.jar"
+mkdir -p build/tests
+javac --release 8 -encoding UTF-8 -cp "$cp" -d build/tests tests/ResultLogTest.java
+java -cp "$cp:build/tests" id.febby.songleng.ResultLogTest
 ```
