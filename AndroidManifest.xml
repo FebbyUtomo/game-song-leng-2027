@@ -10,5 +10,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name=".RecapActivity" android:exported="false"/>
+        <provider android:name=".RecapProvider" android:authorities="id.febby.songleng.recap"
+            android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>
