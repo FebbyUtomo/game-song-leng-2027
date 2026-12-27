@@ -6,10 +6,12 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.text.InputFilter;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -602,7 +604,12 @@ public class MainActivity extends Activity {
 
     private void showTable(boolean mine, int focus, int previousScroll) {
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(box(0x60002520, 0xff528970, 15));
+        GradientDrawable felt = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff031c19, 0xff0b4236, 0xff105341, 0xff083b31});
+        felt.setCornerRadius(dp(15));
+        felt.setStroke(dp(2), 0xff528970);
+        scroll.setBackground(felt);
+        scroll.setPadding(dp(4), dp(4), dp(4), dp(4));
         scroll.setFillViewport(true);
         scroll.setNestedScrollingEnabled(true);
         LinearLayout rows = column();
@@ -632,6 +639,32 @@ public class MainActivity extends Activity {
         if (focus < 0) scroll.post(() -> scroll.scrollTo(0, previousScroll));
     }
 
+    private TextView handCard(int c, boolean chosen) {
+        String caption = c == JOKER ? "★" : c == WILD_ACE ? "A♠\n★"
+                : RANKS[c % 13] + "\n" + SUITS.charAt(c / 13);
+        TextView card = label(caption, compact ? 18 : 21, c < JOKER && c / 13 % 2 == 1 ? RED : INK);
+        card.setPadding(0, 0, 0, dp(2));
+        card.addOnLayoutChangeListener((v, left, top, right, bottom, oldL, oldT, oldR, oldB) -> {
+            // A♠ uses a wide emoji glyph on some Android versions.
+            float width = (right - left) * (c == WILD_ACE ? .46f : .69f);
+            float size = Math.min((bottom - top - dp(4)) * .39f, width);
+            card.setTextSize(TypedValue.COMPLEX_UNIT_PX, c == JOKER ? size * 1.25f : size);
+        });
+        GradientDrawable paper = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                chosen ? new int[]{0xfffff6b5, GOLD, 0xffffaf35}
+                        : new int[]{0xffffffff, 0xfffffdf5, 0xffe6dfcf});
+        paper.setCornerRadius(dp(5));
+        paper.setStroke(dp(1), chosen ? 0xffffe48d : 0xfffcf8ee);
+        int edge = chosen ? 0xffb57313 : 0xffa89e86;
+        LayerDrawable layers = new LayerDrawable(new GradientDrawable[]{box(edge, edge, 5), paper});
+        layers.setLayerInset(1, 0, 0, 0, dp(2));
+        card.setBackground(layers);
+        card.setElevation(dp(chosen ? 7 : 2));
+        card.setTranslationY(chosen ? -dp(7) : 0);
+        card.setContentDescription((c == JOKER ? "Joker" : face(c)) + (chosen ? " dipilih" : ""));
+        return card;
+    }
+
     private void hand(boolean mine) {
         List<Integer> cards = game.hands.get(me());
         List<Integer> order = new ArrayList<>();
@@ -639,29 +672,22 @@ public class MainActivity extends Activity {
         if (rankOrder) Collections.sort(order, (a,b) -> Integer.compare(
                 cards.get(a) >= JOKER ? 13 : cards.get(a) % 13,
                 cards.get(b) >= JOKER ? 13 : cards.get(b) % 13));
-        for (int start = 0; start < 21; start += 7) {
-            LinearLayout bar = row(compact ? 40 : landscape ? 56 : 65);
-            for (int j = start; j < start + 7; j++) {
-                if (j >= cards.size()) {
-                    cell(bar, new View(this), 1);
-                    continue;
-                }
+        int columns = HAND_SIZE / 2;
+        for (int start = 0; start < cards.size(); start += columns) {
+            LinearLayout bar = row(compact ? 66 : landscape ? 74 : 84);
+            bar.setClipChildren(false);
+            bar.setWeightSum(columns);
+            for (int j = start; j < Math.min(cards.size(), start + columns); j++) {
                 int index = order.get(j);
-                int c = cards.get(index);
-                boolean chosen = selected.contains(index);
-                String caption = compact || c == JOKER ? face(c) : c == WILD_ACE ? "A♠\n★"
-                        : RANKS[c % 13] + "\n" + SUITS.charAt(c / 13);
-                TextView card = label(caption, compact ? (c == WILD_ACE ? 12 : 14) : landscape ? 18 : 20,
-                        c / 13 % 2 == 1 ? RED : INK);
-                card.setBackground(box(chosen ? GOLD : IVORY, chosen ? GOLD : 0xffd8cfb9, 7));
-                card.setTranslationY(chosen ? -dp(compact ? 2 : 3) : 0);
-                card.setContentDescription((c == JOKER ? "Joker" : face(c)) + (chosen ? " dipilih" : ""));
+                TextView card = handCard(cards.get(index), selected.contains(index));
                 if (mine) card.setOnClickListener(v -> {
                     if (!selected.remove((Integer) index)) selected.add(index);
                     if (selected.size() != 1) target = -1;
                     render();
                 });
-                cell(bar, card, 1);
+                LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, FILL, 1);
+                slot.setMargins(dp(1), dp(10), dp(1), dp(4));
+                bar.addView(card, slot);
             }
         }
     }
@@ -713,7 +739,11 @@ public class MainActivity extends Activity {
                     + " kartu · " + score, 16, GOLD);
             summary.setPadding(0, dp(10), 0, dp(3));
             screen.addView(summary, FILL, AUTO);
-            if (available) screen.addView(label(game.pointDetails(p), 14, IVORY), FILL, AUTO);
+            if (available) {
+                TextView details = label(game.pointDetails(p), 14, INK);
+                cardStrip(details);
+                screen.addView(details, FILL, AUTO);
+            }
         }
         if (table != null && !table.finished()) return;
         LinearLayout actions = row(55);

@@ -90,7 +90,8 @@ final class ResultLog {
             dialog.setItems(labels, (d, i) -> {
                 String result = results.get(i);
                 boolean table = TableRecap.isTable(result);
-                AlertDialog.Builder detailDialog = new AlertDialog.Builder(activity)
+                AlertDialog.Builder detailDialog = new AlertDialog.Builder(activity,
+                        android.R.style.Theme_Material_Light_Dialog_Alert)
                         .setTitle(table ? "Rekap akhir" : "Hasil permainan")
                         .setMessage(table ? tableText(result) : result)
                         .setNegativeButton("Kembali", (detail, which) -> show(activity))
