@@ -60,6 +60,7 @@ final class ResultLog {
                 .append('\n').append(game.result())
                 .append("\nPutaran ").append(game.round)
                 .append(game.passes == Game.PLAYERS ? " • Semua lewat" : " • Kartu habis");
+        if (!online) text.append("\n\n").append(TableRecap.offlineRanking(game)).append("\n\nRekap akhir");
         for (int p = 0; p < Game.PLAYERS; p++) {
             List<Integer> hand = game.hands.get(p);
             text.append("\n\n").append(game.name(p)).append(" · ").append(hand.size()).append(" kartu · ");

@@ -82,6 +82,8 @@ java -cp build/tests id.febby.songleng.GameTest
 
 ## Log hasil dan berbagi
 
+Saat melawan komputer, **Peringkat akhir** muncul sebelum rekap kartu di layar hasil, Log, dan teks yang dibagikan. Urutan berdasarkan poin, bukan jumlah kartu. Jika semua lewat, pemenang tetap ditentukan dari sisa kartu tersedikit.
+
 Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat ini. Pilih entri untuk melihat waktu, pemenang atau seri, putaran, jumlah kartu tersisa, total poin dan rinciannya untuk kelima pemain. Log lama tetap bisa dibaca tanpa rincian baru.
 
 Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan penerima. Teks menyertakan nama pemain, hasil, dan rincian poin kartu yang tersisa jika tersedia. Tidak ada publikasi otomatis.
