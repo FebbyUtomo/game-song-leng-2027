@@ -220,6 +220,12 @@ function results() {
   const panel = element('div', null, 'panel center');
   const title = t.finished ? 'Peringkat akhir' : 'Hasil ronde ' + t.round;
   panel.append(element('h2', title));
+  if (!t.scores.length) {
+    panel.append(element('p', 'Server lama tidak mengirim semua poin. Peringkat tidak tersedia.'),
+      button('Kembali', home, 'gold'));
+    $('desk').append(panel);
+    return;
+  }
   const ranking = t.names.map((name,i) => ({name, i, total:t.scores.reduce((sum,row) => sum+row[i],0)}))
     .sort((a,b) => b.total-a.total);
   let rank;

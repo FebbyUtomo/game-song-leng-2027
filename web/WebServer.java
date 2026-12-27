@@ -192,7 +192,17 @@ public final class WebServer {
                     List<String> details = new ArrayList<>();
                     for (int i = 0; i < SEATS; i++) details.add(g.hasPoints(i) ? g.pointDetails(i) : "Tidak tersedia");
                     data.put("details", details);
-                    data.put("scores", Arrays.stream(s.scores).map(row -> Arrays.stream(row).boxed().toList()).toList());
+                    int[][] scores = s.scores;
+                    if (s.rounds == 1 && scores.length == 0) {
+                        int[] row = new int[SEATS];
+                        boolean complete = true;
+                        for (int i = 0; i < SEATS; i++) {
+                            if (!g.hasPoints(i)) complete = false;
+                            else row[i] = g.points(i);
+                        }
+                        if (complete) scores = new int[][]{row};
+                    }
+                    data.put("scores", Arrays.stream(scores).map(row -> Arrays.stream(row).boxed().toList()).toList());
                 } else if (g.turn == s.seat) {
                     List<Game.Move> options = g.moves();
                     data.put("hint", options.indexOf(Game.hint(options)));
