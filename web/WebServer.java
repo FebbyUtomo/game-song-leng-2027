@@ -1,0 +1,252 @@
+package id.febby.songleng;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.stream.Collectors;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static id.febby.songleng.RoomApi.*;
+
+public final class WebServer {
+    private final String upstream;
+    private final Map<String, Table> sessions = new ConcurrentHashMap<>();
+    private final SecureRandom random = new SecureRandom();
+
+    WebServer(String upstream) {
+        this.upstream = upstream.trim().replaceFirst("/+$", "");
+    }
+
+    public static void main(String[] args) throws IOException {
+        var app = new WebServer(System.getProperty("room.server", "https://song-leng.onrender.com"));
+        var http = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("web.port", 8170)), 32);
+        http.createContext("/", app::handle);
+        http.setExecutor(Executors.newFixedThreadPool(8));
+        http.start();
+    }
+
+    private void handle(HttpExchange request) throws IOException {
+        try (request) {
+            request.getResponseHeaders().set("Cache-Control", "no-store");
+            request.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+            String path = request.getRequestURI().getPath();
+            byte[] data;
+            if (path.equals("/game") && request.getRequestMethod().equals("POST")
+                    && "1".equals(request.getRequestHeaders().getFirst("X-Song-Leng"))) {
+                request.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+                byte[] raw = request.getRequestBody().readNBytes(1025);
+                if (raw.length > 1024) {
+                    request.sendResponseHeaders(413, -1);
+                    return;
+                }
+                Map<String,String> fields = new HashMap<>();
+                String reply;
+                try {
+                    for (String pair : new String(raw, UTF_8).split("&")) {
+                        String[] parts = pair.split("=", 2);
+                        if (parts.length == 2) fields.put(parts[0], URLDecoder.decode(parts[1], UTF_8));
+                    }
+                    reply = command(fields);
+                } catch (Rejected e) {
+                    reply = json(Map.of("error", e.getMessage()));
+                } catch (IllegalArgumentException e) {
+                    reply = json(Map.of("error", "Periksa nama, nomor ruang dan ronde."));
+                } catch (IOException e) {
+                    reply = json(Map.of("error", "Server online belum terhubung. Coba lagi sebentar."));
+                }
+                data = reply.getBytes(UTF_8);
+            } else if (path.equals("/server")) {
+                request.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+                data = upstream.getBytes(UTF_8);
+            } else {
+                String type = switch (path) {
+                    case "/" -> "text/html";
+                    case "/game.js" -> "text/javascript";
+                    case "/style.css" -> "text/css";
+                    case "/manifest.webmanifest" -> "application/manifest+json";
+                    case "/icon-192.png", "/icon-512.png" -> "image/png";
+                    default -> null;
+                };
+                if (type == null) {
+                    request.sendResponseHeaders(404, -1);
+                    return;
+                }
+                request.getResponseHeaders().set("Content-Type", type.equals("image/png") ? type : type + "; charset=utf-8");
+                data = Files.readAllBytes(Path.of(path.equals("/") ? "web/index.html" : "web" + path));
+            }
+            request.sendResponseHeaders(200, data.length);
+            request.getResponseBody().write(data);
+        }
+    }
+
+    String command(Map<String,String> input) throws IOException {
+        long now = System.currentTimeMillis();
+        sessions.values().removeIf(t -> now - t.lastSeen > 3600000);
+        String op = input.getOrDefault("op", "");
+        if (Set.of("solo", "create", "join").contains(op)) {
+            if (sessions.size() >= 200) throw new Rejected("Meja penuh. Coba lagi nanti.");
+            String player = name(input.getOrDefault("player", ""));
+            int rounds = Integer.parseInt(input.getOrDefault("rounds", "5"));
+            if (rounds < MIN_ROUNDS || rounds > MAX_ROUNDS) throw new Rejected("Pilih 3–10 ronde.");
+            Table table = new Table();
+            if (op.equals("solo")) {
+                State s = table.state;
+                s.rounds = rounds;
+                s.code = "";
+                s.names[0] = player;
+                for (int i = 1; i < SEATS; i++) {
+                    String bot = Game.NAMES[i];
+                    s.names[i] = player.equalsIgnoreCase(bot) ? bot + " CPU" : bot;
+                }
+                table.deal();
+            } else {
+                String code = input.getOrDefault("code", "").trim();
+                if (!(op.equals("create") && code.isEmpty()) && !code.matches("[0-9]{8}"))
+                    throw new Rejected("Nomor ruang harus 8 digit.");
+                table.state = call(upstream, op.equals("create") ? CREATE : JOIN, code, "", player, 0, rounds);
+            }
+            sessions.put(table.id, table);
+            return table.view();
+        }
+        Table table = sessions.get(input.getOrDefault("id", ""));
+        if (table == null) return json(Map.of("closed", true));
+        synchronized (table) {
+            table.lastSeen = now;
+            State s = table.state;
+            int rev = Integer.parseInt(input.getOrDefault("revision", "-1"));
+            if (op.equals("leave")) {
+                if (!s.code.isEmpty() && !s.finished()) call(upstream, LEAVE, s.code, s.token, "", s.revision, -1);
+                sessions.remove(table.id);
+                return json(Map.of("closed", true));
+            }
+            if (!op.equals("poll") && rev != s.revision) throw new Rejected("Giliran telah berubah.");
+            int move = Integer.parseInt(input.getOrDefault("move", "-1"));
+            if (!s.code.isEmpty() && !s.finished()) {
+                int action = switch (op) {
+                    case "poll" -> POLL;
+                    case "start" -> START;
+                    case "play" -> PLAY;
+                    default -> throw new Rejected("Perintah tidak dikenal.");
+                };
+                State update = call(upstream, action, s.code, s.token, "", s.revision, move);
+                if (update != null) table.state = update;
+            } else if (s.code.isEmpty() && !s.finished()) {
+                if (op.equals("next") && s.game.over) table.deal();
+                else if (op.equals("play") && !s.game.over) table.play(move);
+                else if (!op.equals("poll")) throw new Rejected("Langkah tidak sah.");
+            }
+            return table.state.revision == rev ? "{}" : table.view();
+        }
+    }
+
+    static boolean fullRun(Game game, Game.Group group) {
+        return game.expandedExtensions && group.run && group.faces.size() >= Game.MAX_RUN;
+    }
+
+    static String jokerPlacement(Game game, Game.Move move) {
+        if (move.target < 0 || !move.extended.run) return "";
+        Game.Group original = game.table.get(move.target);
+        return move.extended.jokers.keySet().stream()
+                .filter(face -> !original.jokers.containsKey(face))
+                .map(Game::face).collect(Collectors.joining(" + "));
+    }
+
+    private final class Table {
+        final String id = UUID.randomUUID().toString();
+        volatile long lastSeen = System.currentTimeMillis();
+        State state = new State();
+
+        void deal() {
+            state.game = new Game(random, state.names, state.scores.length + 1);
+            state.revision++;
+        }
+
+        void play(int index) throws Rejected {
+            Game game = state.game;
+            List<Game.Move> moves = game.moves();
+            if (moves.isEmpty() ? index != -1 : index < 0 || index >= moves.size())
+                throw new Rejected("Langkah tidak sah.");
+            game.play(index == -1 ? null : moves.get(index));
+            while (!game.over && game.turn != state.seat) game.play(Game.hint(game.moves()));
+            if (game.over) {
+                int[] row = new int[SEATS];
+                for (int i = 0; i < SEATS; i++) row[i] = game.points(i);
+                state.scores = Arrays.copyOf(state.scores, state.scores.length + 1);
+                state.scores[state.scores.length - 1] = row;
+            }
+            state.revision++;
+        }
+
+        String view() {
+            State s = state;
+            Game g = s.game;
+            Map<String,Object> data = new HashMap<>();
+            data.put("id", id);
+            data.put("revision", s.revision);
+            data.put("seat", s.seat);
+            data.put("names", Arrays.asList(s.names));
+            data.put("code", s.code);
+            data.put("round", s.roundNumber());
+            data.put("rounds", s.rounds);
+            data.put("finished", s.finished());
+            if (g != null) {
+                data.put("match", g.matchId);
+                data.put("turn", g.turn);
+                data.put("over", g.over);
+                data.put("expanded", g.expandedExtensions);
+                data.put("opened", g.opened[s.seat]);
+                data.put("hand", g.hands.get(s.seat));
+                data.put("sizes", g.hands.stream().map(List::size).toList());
+                data.put("last", Arrays.asList(g.last));
+                data.put("groups", g.table.stream().map(Game.Group::label).toList());
+                if (g.over) {
+                    List<String> details = new ArrayList<>();
+                    for (int i = 0; i < SEATS; i++) details.add(g.hasPoints(i) ? g.pointDetails(i) : "Tidak tersedia");
+                    data.put("details", details);
+                    data.put("result", g.result());
+                    int[][] scores = s.scores;
+                    if (s.rounds == 1 && scores.length == 0) {
+                        int[] row = new int[SEATS];
+                        boolean complete = true;
+                        for (int i = 0; i < SEATS; i++) {
+                            if (!g.hasPoints(i)) complete = false;
+                            else row[i] = g.points(i);
+                        }
+                        if (complete) scores = new int[][]{row};
+                    }
+                    data.put("scores", Arrays.stream(scores).map(row -> Arrays.stream(row).boxed().toList()).toList());
+                } else if (g.turn == s.seat) {
+                    List<Game.Move> options = g.moves();
+                    data.put("hint", options.indexOf(Game.hint(options)));
+                    data.put("fullRuns", g.table.stream().map(group -> fullRun(g, group)).toList());
+                    data.put("moves", options.stream().map(m -> Map.of("cards", m.cards, "target", m.target,
+                            "joker", jokerPlacement(g, m), "label", m.target < 0 ? m.groups.stream().map(Game.Group::label)
+                            .collect(Collectors.joining(" / ")) : m.extended.label())).toList());
+                }
+            }
+            return json(data);
+        }
+    }
+
+    private static String json(Object value) {
+        if (value instanceof Map<?,?> map) return map.entrySet().stream()
+                .map(e -> json(e.getKey()) + ":" + json(e.getValue())).collect(Collectors.joining(",", "{", "}"));
+        if (value instanceof List<?> list) return list.stream().map(WebServer::json)
+                .collect(Collectors.joining(",", "[", "]"));
+        if (value instanceof String str) {
+            StringBuilder b = new StringBuilder("\"");
+            for (char c : str.toCharArray()) {
+                if (c < 32 || c == '"' || c == '\\') b.append(String.format("\\u%04x", (int)c));
+                else b.append(c);
+            }
+            return b.append('"').toString();
+        }
+        return String.valueOf(value);
+    }
+}
