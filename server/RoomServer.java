@@ -83,7 +83,7 @@ public final class RoomServer {
                 DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
                 if (in.readUnsignedByte() != VERSION) throw new Rejected("Versi aplikasi berbeda.");
                 request(clientAddress(exchange), in.readUnsignedByte(), in.readUTF(), in.readUTF(), in.readUTF(),
-                        in.readInt(), in.readInt(), out);
+                        in.readInt(), in.readInt(), in.read() == 1, out);
             } catch (Rejected e) {
                 out.writeUTF(e.getMessage());
             } catch (EOFException | UTFDataFormatException e) {
@@ -144,7 +144,7 @@ public final class RoomServer {
     }
 
     synchronized void request(String address, int action, String code, String token, String input, int revision,
-                              int move, DataOutputStream out) throws IOException {
+                              int move, boolean supportsRounds, DataOutputStream out) throws IOException {
         if (action == JOIN) {
             input = name(input);
             checkJoin(address, clock.getAsLong());
@@ -154,6 +154,11 @@ public final class RoomServer {
         if (action == CREATE) {
             if (rooms.size() >= 500) throw new Rejected("Server penuh. Coba lagi nanti.");
             String host = name(input);
+            // Older APKs send -1 (or 0) and stop polling after one deal.
+            boolean singleDeal = move == -1 || move == 0;
+            if (!singleDeal && (move < MIN_ROUNDS || move > MAX_ROUNDS))
+                throw new Rejected("Pilih 3–10 ronde.");
+            int rounds = singleDeal ? 1 : move;
             checkCreation(address, now);
             if (code.isEmpty()) {
                 // APK 1.3 only accepts digits 2–9 in invitations.
@@ -162,13 +167,15 @@ public final class RoomServer {
                 if (!code.matches("[0-9]{8}")) throw new Rejected("Nomor ruang harus 8 digit.");
                 if (rooms.containsKey(code)) throw new Rejected("Nomor ruang sudah dipakai. Pilih nomor lain.");
             }
-            rooms.put(code, new Room(address, host, now));
+            rooms.put(code, new Room(address, host, now, rounds));
         }
         Room room = rooms.get(code);
         int seat;
         if (action == JOIN) {
             try {
                 if (room == null) throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
+                if (room.rounds > 1 && !supportsRounds)
+                    throw new Rejected("Perbarui APK untuk masuk ke meja multironde.");
                 seat = room.join(input, now);
             } catch (Rejected failed) {
                 if (failedJoins.size() >= 4096) failedJoins.removeFirst();
@@ -183,10 +190,12 @@ public final class RoomServer {
             if (action == PLAY || action == POLL || action == START && room.game == null) {
                 if (room.game != null && room.game.turn == seat) room.skipDisconnected(now);
                 room.seen[seat] = now;
+                if (action == POLL && room.betweenRounds() && now - room.finishedAt >= BREAK_SECONDS * 1000L)
+                    room.deal();
                 room.skipDisconnected(now);
             }
             if (action == LEAVE) {
-                if (room.game == null || !room.game.over) {
+                if (room.game == null || !room.game.over || room.betweenRounds()) {
                     if (seat == 0 || room.game != null) rooms.remove(code);
                     else room.remove(seat);
                 }
@@ -195,8 +204,7 @@ public final class RoomServer {
                     throw new Rejected("Hanya pembuat ruang dapat memulai saat lima pemain siap.");
                 for (long last : room.seen)
                     if (now - last > 10000) throw new Rejected("Tunggu semua pemain terhubung.");
-                room.game = new Game(RANDOM, room.names);
-                room.revision++;
+                room.deal();
             } else if (action == PLAY) {
                 if (room.revision != revision || room.game == null || room.game.over ||
                         room.game.turn != seat) throw new Rejected("Giliran telah berubah.");
@@ -205,7 +213,7 @@ public final class RoomServer {
                     throw new Rejected("Langkah tidak sah.");
                 room.game.play(move == -1 ? null : options.get(move));
                 room.revision++;
-                if (room.game.over) room.finishedAt = now;
+                if (room.game.over) room.finishRound(now);
                 else room.skipDisconnected(now);
             } else if (action != POLL) throw new Rejected("Perintah tidak dikenal.");
         }
@@ -222,18 +230,28 @@ public final class RoomServer {
         for (String player : room.names) out.writeUTF(player == null ? "" : player);
         out.writeBoolean(room.game != null);
         if (room.game != null) writeGame(out, room.game, seat);
+        if (room.rounds > 1) {
+            out.writeByte(room.rounds);
+            out.writeUTF(room.tableId);
+            out.writeByte(room.scores.size());
+            for (int[] row : room.scores) for (int points : row) out.writeInt(points);
+        }
     }
 
     private static final class Room {
         final String creator;
+        final String tableId = UUID.randomUUID().toString();
+        final int rounds;
+        final List<int[]> scores = new ArrayList<>();
         final String[] names = new String[SEATS], tokens = new String[SEATS];
         final long[] seen = new long[SEATS];
         int revision = 1;
         long finishedAt;
         Game game;
 
-        Room(String address, String host, long now) {
+        Room(String address, String host, long now, int rounds) {
             creator = address;
+            this.rounds = rounds;
             names[0] = host;
             tokens[0] = randomId(32, ALPHABET);
             seen[0] = now;
@@ -258,6 +276,22 @@ public final class RoomServer {
 
         private static final long TIMEOUT = 120_000L;
 
+        void deal() {
+            game = new Game(RANDOM, names);
+            revision++;
+        }
+
+        void finishRound(long now) {
+            finishedAt = now;
+            int[] row = new int[SEATS];
+            for (int p = 0; p < SEATS; p++) row[p] = game.points(p);
+            scores.add(row);
+        }
+
+        boolean betweenRounds() {
+            return game != null && game.over && scores.size() < rounds;
+        }
+
         void skipDisconnected(long now) {
             if (game == null || game.over || now - seen[game.turn] <= TIMEOUT) return;
             // Pause instead of playing an entire round of passes in an empty room.
@@ -267,7 +301,7 @@ public final class RoomServer {
                 game.play(null);
                 game.last[player] = "PASS";
                 revision++;
-                if (game.over) finishedAt = now;
+                if (game.over) finishRound(now);
             }
         }
 
@@ -278,7 +312,7 @@ public final class RoomServer {
         }
 
         boolean expired(long now) {
-            if (game != null) return game.over ? now - finishedAt > TIMEOUT
+            if (game != null) return game.over && !betweenRounds() ? now - finishedAt > TIMEOUT
                     : now - lastContact() > 600_000L;
             for (int i = 0; i < SEATS; i++) {
                 if (tokens[i] != null && now - seen[i] > TIMEOUT) {

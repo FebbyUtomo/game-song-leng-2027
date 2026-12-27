@@ -11,6 +11,8 @@ import java.util.Locale;
 final class RoomApi {
     static final int CREATE = 1, JOIN = 2, POLL = 3, START = 4, PLAY = 5, LEAVE = 6;
     static final int SEATS = Game.PLAYERS;
+    static final int MIN_ROUNDS = 3, DEFAULT_ROUNDS = 5, MAX_ROUNDS = 10;
+    static final int BREAK_SECONDS = 15;
     static final int VERSION = 1;
     static final String PATH = "/song-leng/room";
 
@@ -30,6 +32,17 @@ final class RoomApi {
         int seat, revision;
         final String[] names = new String[SEATS];
         Game game;
+        String tableId;
+        int rounds = 1;
+        int[][] scores = new int[0][SEATS];
+
+        boolean finished() {
+            return game != null && game.over && (rounds == 1 || scores.length == rounds);
+        }
+
+        int roundNumber() {
+            return scores.length + (game != null && game.over && rounds > 1 ? 0 : 1);
+        }
 
         int count() {
             int n = 0;
@@ -49,6 +62,7 @@ final class RoomApi {
         out.writeUTF(name);
         out.writeInt(revision);
         out.writeInt(move);
+        if (action == JOIN) out.writeBoolean(true); // Can continue after a completed deal.
 
         HttpURLConnection http = (HttpURLConnection) new URL(server + PATH).openConnection();
         http.setInstanceFollowRedirects(false);
@@ -75,6 +89,18 @@ final class RoomApi {
                 state.revision = in.readInt();
                 for (int i = 0; i < SEATS; i++) state.names[i] = in.readUTF();
                 if (in.readBoolean()) state.game = readGame(in, state);
+                int rounds = in.read();
+                if (rounds != -1) {
+                    if (rounds < MIN_ROUNDS || rounds > MAX_ROUNDS) throw new IOException();
+                    state.rounds = rounds;
+                    state.tableId = in.readUTF();
+                    int completed = index(in, rounds + 1);
+                    if (state.game == null ? completed != 0 :
+                            state.game.over ? completed == 0 : completed == rounds) throw new IOException();
+                    state.scores = new int[completed][SEATS];
+                    for (int[] row : state.scores)
+                        for (int i = 0; i < SEATS; i++) row[i] = in.readInt();
+                }
                 return state;
             }
         } finally {

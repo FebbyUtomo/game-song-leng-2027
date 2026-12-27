@@ -8,11 +8,12 @@ Pilih **Main luring** dan isi nama. Nama keempat komputer sudah terisi dan boleh
 
 ## Ruang online
 
-APK tidak menyertakan layanan publik. Setelah server di bawah dihosting:
+Untuk meja multironde, server dan kelima pemain perlu versi 1.5 atau lebih baru. Ruang yang dibuat oleh aplikasi atau server lama tetap satu ronde; periksa jumlah ronde di lobi.
 
-1. Pilih **Main online**. Alamat awal adalah https://song-leng.onrender.com. Isi nama, masukkan nomor ruang 8 digit atau kosongkan agar dibuat otomatis, lalu pilih **Buat ruang**. Aplikasi mengingat alamat dan nama terakhir di perangkat.
+1. Pilih **Main online**. Alamat awal adalah https://song-leng.onrender.com. Isi nama, masukkan nomor ruang 8 digit atau kosongkan agar dibuat otomatis. Pilih 3–10 ronde (bawaan 5), lalu **Buat ruang**. Aplikasi mengingat alamat dan nama terakhir di perangkat.
 2. **Bagikan undangan** ke empat teman. Pada server yang sama, masing-masing cukup memasukkan nama berbeda dan nomor ruang, lalu **Gabung**. Jangan bagikan nomor di tempat umum. Untuk teman yang masih memakai APK 1.3, pilih nomor otomatis atau hindari 0 dan 1. Server lama hanya membuat kode acak; untuk kode berhuruf, centang **Gabung dengan kode server lama**.
 3. Setelah lima orang terhubung termasuk pembuat, pembuat memilih **Mulai permainan**. Nama terkunci sejak masuk. Server membagikan kartu dan memeriksa giliran; pemain lain hanya melihat jumlah kartu lawan.
+4. Setelah setiap ronde, lihat rincian poin. Server membagikan kartu baru setelah jeda 15 detik jika setidaknya satu pemain masih tersambung. Setelah ronde terakhir, rekap per ronde dan total tiap pemain tersimpan di **Log hasil**. Pilih **Simpan gambar** atau **Bagikan rekap** untuk PNG/JPEG.
 
 Selama pertandingan, pemain yang terputus lebih dari dua menit (termasuk pembuat) otomatis **PASS** pada gilirannya. Nama, kartu, dan kursinya tetap tersimpan. Biarkan aplikasi terbuka agar sesi yang sama tersambung kembali. Setelah PASS, baik otomatis maupun manual, pemain hanya bisa menyimak hingga pembagian kartu berikutnya.
 

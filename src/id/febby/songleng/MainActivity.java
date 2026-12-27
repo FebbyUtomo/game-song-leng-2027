@@ -12,10 +12,12 @@ import android.text.InputFilter;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -121,7 +123,7 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (room == null) super.onBackPressed();
-        else if (game != null && game.over) exitRoom();
+        else if (room.state != null && room.state.finished()) exitRoom();
         else menu();
     }
 
@@ -326,6 +328,17 @@ public class MainActivity extends Activity {
         EditText code = field(form, "Nomor ruang (8 digit)", "", 8);
         code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         form.addView(label("Buat ruang: kosongkan untuk nomor otomatis.", 13, MINT));
+        Spinner rounds = new Spinner(this);
+        List<String> choices = new ArrayList<>();
+        for (int r = RoomApi.MIN_ROUNDS; r <= RoomApi.MAX_ROUNDS; r++)
+            choices.add(r + " ronde");
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, choices);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        rounds.setAdapter(adapter);
+        rounds.setSelection(RoomApi.DEFAULT_ROUNDS - RoomApi.MIN_ROUNDS);
+        rounds.setContentDescription("Jumlah ronde saat membuat ruang");
+        form.addView(label("Jumlah ronde • hanya untuk Buat ruang", 13, GOLD));
+        form.addView(rounds, FILL, dp(48));
         CheckBox legacy = new CheckBox(this);
         legacy.setText("Gabung dengan kode server lama");
         legacy.setOnCheckedChangeListener((button, checked) -> code.setInputType(checked
@@ -366,7 +379,8 @@ public class MainActivity extends Activity {
                         .putString("onlineName", player).apply();
                 room = new RoomSession(url, null);
                 room.attach(this::roomChanged);
-                room.send(join ? RoomApi.JOIN : RoomApi.CREATE, invite, player, -1);
+                room.send(join ? RoomApi.JOIN : RoomApi.CREATE, invite, player,
+                        join ? -1 : RoomApi.MIN_ROUNDS + rounds.getSelectedItemPosition());
             });
         }
     }
@@ -380,7 +394,7 @@ public class MainActivity extends Activity {
         Game next = room.state == null ? null : room.state.game;
         if (next != game) {
             clear();
-            if (game == null) lastExtension = -1;
+            if (game == null || next == null || !game.matchId.equals(next.matchId)) lastExtension = -1;
             game = next;
         }
         render();
@@ -411,6 +425,8 @@ public class MainActivity extends Activity {
         boolean numeric = state.code.matches("[0-9]{8}");
         screen.addView(label(numeric ? "NOMOR RUANG" : "KODE SERVER LAMA", 14, MINT));
         screen.addView(label(state.code, 32, GOLD), FILL, dp(58));
+        screen.addView(label(state.rounds > 1 ? state.rounds + " ronde • APK 1.5 atau lebih baru"
+                : "Meja versi lama • 1 ronde", 14, MINT), FILL, AUTO);
         button(row(50), "Bagikan undangan", false, 1, () -> {
             Intent invite = new Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, "SONG LENG • Main online\nServer: " + room.server
@@ -501,7 +517,9 @@ public class MainActivity extends Activity {
         Move choice = match(values);
         int focus = choice != null ? choice.target : target;
         if (focus < 0 && selected.isEmpty()) focus = lastExtension;
-        String heading = "PUTARAN " + game.round + (focus < 0 ? "   •   MEJA"
+        String progress = room != null && room.state.rounds > 1 ?
+                "RONDE " + room.state.roundNumber() + "/" + room.state.rounds : "PUTARAN " + game.round;
+        String heading = progress + (focus < 0 ? "   •   MEJA"
                 : selected.isEmpty() && target < 0 ? "   •   SAMBUNGANMU #" + (focus + 1)
                 : "   •   TUJUAN #" + (focus + 1));
         screen.addView(label(heading, 12, MINT), FILL, dp(compact ? 18 : 28));
@@ -664,6 +682,22 @@ public class MainActivity extends Activity {
 
     private void finishScreen() {
         String result = ResultLog.save(this, game, room != null);
+        RoomApi.State table = room == null ? null : room.state;
+        if (table != null && table.rounds > 1) {
+            screen.addView(label("RONDE " + table.roundNumber() + " / " + table.rounds, 16, MINT), FILL, AUTO);
+            if (table.finished()) {
+                String recap = ResultLog.saveTable(this, table.tableId, table.names, table.scores);
+                screen.addView(label(ResultLog.tableText(recap), 15, IVORY), FILL, AUTO);
+                LinearLayout images = row(55);
+                button(images, "Simpan gambar", false, 1, () -> ResultLog.saveImage(this, recap));
+                button(images, "Bagikan rekap", true, 1, () -> ResultLog.share(this, recap));
+                screen.addView(label("Rincian ronde terakhir", 14, MINT), FILL, AUTO);
+            } else {
+                screen.addView(label(room.offline ? "Menyambungkan kembali…" :
+                        "Kartu dibagikan otomatis " + RoomApi.BREAK_SECONDS + " detik setelah ronde selesai.",
+                        15, IVORY), FILL, AUTO);
+            }
+        }
         screen.addView(label(game.result(), 28, GOLD), FILL, dp(compact ? 52 : 90));
         screen.addView(label(game.passes == PLAYERS ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
                 16, MINT), FILL, dp(compact ? 36 : 48));
@@ -681,6 +715,7 @@ public class MainActivity extends Activity {
             screen.addView(summary, FILL, AUTO);
             if (available) screen.addView(label(game.pointDetails(p), 14, IVORY), FILL, AUTO);
         }
+        if (table != null && !table.finished()) return;
         LinearLayout actions = row(55);
         button(actions, "Bagikan", false, 1, () -> ResultLog.share(this, result));
         if (room == null) button(actions, "Main lagi", true, 1, this::start);

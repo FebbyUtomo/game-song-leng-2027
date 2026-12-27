@@ -99,6 +99,58 @@ public final class RoomTest {
         System.out.println("Disconnect PASS and reconnection passed");
     }
 
+    private static void table(AtomicLong clock, int rounds) throws Exception {
+        clock.addAndGet(60_000);
+        State[] players = new State[SEATS];
+        State host = players[0] = call(server, CREATE, "", "", "Host", 0, rounds);
+        check(host.rounds == rounds && !host.tableId.equals(host.code));
+        for (int i = 1; i < SEATS; i++) players[i] = join(host.code, "Tamu " + i);
+        State current = send(host, START, 0);
+        Set<String> deals = new HashSet<>();
+        int[][] scores = new int[rounds][SEATS];
+        for (int r = 0; r < rounds; r++) {
+            check(current.roundNumber() == r + 1 && current.rounds == rounds);
+            check(deals.add(current.game.matchId) && current.tableId.equals(host.tableId));
+            check(current.game.passes == 0 && !current.game.passed[0] && current.game.turn == 0);
+            for (List<Integer> hand : current.game.hands) check(hand.size() == 20);
+            if (r == 0) {
+                clock.addAndGet(120_000);
+                for (int i = 1; i < SEATS; i++) send(players[i], POLL, 0);
+                clock.incrementAndGet();
+                current = send(host, POLL, 0);
+                check(current.game.passed[0] && current.game.turn == 1);
+            }
+            int turns = 0;
+            while (!current.game.over) {
+                check(++turns < 510);
+                int seat = current.game.turn;
+                check(r != 0 || seat != 0);
+                State turn = send(players[seat], POLL, 0);
+                List<Game.Move> moves = turn.game.moves();
+                current = send(turn, PLAY, moves.indexOf(Game.hint(moves)));
+            }
+            check(current.finished() == (r == rounds - 1));
+            check(current.scores.length == r + 1 && current.roundNumber() == r + 1);
+            for (int p = 0; p < SEATS; p++) scores[r][p] = current.game.points(p);
+            check(Arrays.deepEquals(Arrays.copyOf(scores, r + 1), current.scores));
+            State previous = current;
+            clock.addAndGet(BREAK_SECONDS * 1000 - 1);
+            check(send(previous, POLL, 0) == null);
+            clock.incrementAndGet();
+            if (!current.finished()) {
+                current = send(previous, POLL, 0);
+                check(!current.game.over && current.revision == previous.revision + 1);
+                reject(() -> send(previous, PLAY, 0));
+            }
+        }
+        for (State player : players) {
+            State end = send(player, POLL, 0);
+            check(end.finished() && Arrays.deepEquals(scores, end.scores));
+            check(end.tableId.equals(host.tableId) && Arrays.equals(end.names, current.names));
+        }
+        System.out.println("Complete table, PASS reset and identical scores: " + rounds);
+    }
+
     public static void main(String[] args) throws Exception {
         AtomicLong clock = new AtomicLong();
         RoomServer local = new RoomServer(new InetSocketAddress("127.0.0.1", 0), clock::get);
@@ -202,6 +254,9 @@ public final class RoomTest {
                 disconnects(clock);
                 clock.addAndGet(60_000);
                 joinLimits(clock, pool);
+                for (int invalid : new int[]{1, 2, 11})
+                    reject(() -> call(server, CREATE, "", "", "Uji", 0, invalid));
+                for (int rounds : new int[]{MIN_ROUNDS, DEFAULT_ROUNDS, MAX_ROUNDS}) table(clock, rounds);
             }
         } finally {
             pool.shutdownNow();

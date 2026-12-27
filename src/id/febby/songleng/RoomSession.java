@@ -45,7 +45,7 @@ final class RoomSession {
     private void schedule(long delay) {
         main.removeCallbacks(poll);
         if (listener != null && !closed && !polling && !sending && state != null &&
-                (state.game == null || !state.game.over)) main.postDelayed(poll, delay);
+                !state.finished()) main.postDelayed(poll, delay);
     }
 
     void send(int action, String code, String name, int move) {
@@ -99,7 +99,7 @@ final class RoomSession {
     }
 
     private void leave(State current) {
-        if (current != null && (current.game == null || !current.game.over)) {
+        if (current != null && !current.finished()) {
             network.execute(() -> {
                 try { call(server, LEAVE, current.code, current.token, "", current.revision, -1); }
                 catch (IOException ignored) { }
