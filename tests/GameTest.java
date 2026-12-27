@@ -73,7 +73,7 @@ public class GameTest {
         }
         int turns = 0;
         while (!game.over) {
-            check(++turns <= 324);
+            check(++turns <= 405);
             int turn = game.turn;
             List<Move> moves = game.moves();
             if (!game.opened[turn]) check(!moves.isEmpty());
@@ -100,7 +100,7 @@ public class GameTest {
             }
             check(Arrays.equals(left, new int[53]));
         }
-        check(game.passes == 4 || game.hands.get(game.turn).isEmpty());
+        check(game.passes == PLAYERS || game.hands.get(game.turn).isEmpty());
         check(game.moves().isEmpty());
     }
 

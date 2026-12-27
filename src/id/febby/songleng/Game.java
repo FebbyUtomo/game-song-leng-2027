@@ -8,31 +8,33 @@ import java.util.Random;
 
 final class Game implements Serializable {
     static final int JOKER = 52;
-    static final String[] NAMES = {"Kamu", "Ayu", "Bima", "Citra"};
+    static final int PLAYERS = 5;
+    static final String[] NAMES = {"Kamu", "Ayu", "Bima", "Citra", "Dewi"};
     static final String[] RANKS = {"A","2","3","4","5","6","7","8","9","10","J","Q","K"};
     static final String SUITS = "♠♥♣♦";
 
     final List<List<Integer>> hands = new ArrayList<>();
     final List<Group> table = new ArrayList<>();
-    final boolean[] opened = new boolean[4];
-    final String[] last = {"", "", "", ""};
+    final boolean[] opened = new boolean[PLAYERS];
+    final String[] last = new String[PLAYERS];
     int turn, passes, round = 1;
     boolean over;
 
     Game(Random random) {
+        java.util.Arrays.fill(last, "");
         List<Integer> deck = new ArrayList<>();
         for (int i = 0; i < 108; i++) deck.add(Math.min(i % 54, JOKER));
         // Deal only playable openings so nobody has to sit out the game.
         do {
             Collections.shuffle(deck, random);
             hands.clear();
-            for (int p = 0; p < 4; p++) {
+            for (int p = 0; p < PLAYERS; p++) {
                 List<Integer> cards = new ArrayList<>(deck.subList(p * 20, p * 20 + 20));
                 Collections.sort(cards);
                 if (newGroups(cards, false).isEmpty()) break;
                 hands.add(cards);
             }
-        } while (hands.size() < 4);
+        } while (hands.size() < PLAYERS);
     }
 
     static String face(int card) {
@@ -225,16 +227,16 @@ final class Game implements Serializable {
                 last[turn] = "+" + face(card);
             }
         }
-        over = hand.isEmpty() || passes == 4;
+        over = hand.isEmpty() || passes == PLAYERS;
         if (!over) {
-            turn = (turn + 1) % 4;
+            turn = (turn + 1) % PLAYERS;
             if (turn == 0) round++;
         }
     }
 
     String result() {
         int min = 21, winner = -1;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < PLAYERS; i++) {
             int size = hands.get(i).size();
             if (size < min) {
                 min = size;

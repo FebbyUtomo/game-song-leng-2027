@@ -217,7 +217,7 @@ public class MainActivity extends Activity {
             fan.addView(card, dp(compact ? 60 : 79), dp(compact ? 89 : 124));
         }
         nextPanel();
-        screen.addView(label("Kamu melawan 3 komputer", 17, IVORY), FILL, dp(32));
+        screen.addView(label("Kamu melawan 4 komputer", 17, IVORY), FILL, dp(32));
         screen.addView(label("Tanpa internet   •   20 kartu per pemain", 14, MINT), FILL, dp(44));
         button(row(62), "Mulai bermain", true, 1, this::start);
         button(row(56), "Cara bermain", false, 1, this::rules);
@@ -225,7 +225,7 @@ public class MainActivity extends Activity {
 
     private void rules() {
         new AlertDialog.Builder(this).setTitle("Cara bermain")
-            .setMessage("Varian Leng empat pemain • Dua pak remi dengan empat joker. Tiap pemain mendapat 20 kartu. Sisanya disisihkan. Tidak ada ambil atau buang.\n\n"
+            .setMessage("Varian Leng lima pemain • Dua pak remi dengan empat joker. Tiap pemain mendapat 20 kartu. Sisanya disisihkan. Tidak ada ambil atau buang.\n\n"
                 + "1   Buka dengan seri\nPilih minimal tiga kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Satu joker (★) boleh mengganti satu kartu seri.\n\n"
                 + "2   Setelah membuka\nTiap giliran, turunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau sambung satu kartu biasa ke kelompok mana pun di meja. Ketuk baris meja untuk memilih tujuan.\n\n"
                 + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat. Bila semua lewat berturut-turut, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
@@ -269,11 +269,11 @@ public class MainActivity extends Activity {
         boolean mine = game.turn == 0;
         options = mine ? game.moves() : Collections.emptyList();
         LinearLayout opponents = row(compact ? 44 : 70);
-        for (int p = 1; p < 4; p++) {
+        for (int p = 1; p < PLAYERS; p++) {
             LinearLayout player = column();
             boolean active = p == game.turn;
             player.setBackground(box(active ? FELT : INK, active ? GOLD : 0xff36705c, 12));
-            player.addView(label(NAMES[p] + "  •  " + game.hands.get(p).size(), compact ? 13 : 15, IVORY));
+            player.addView(label(NAMES[p] + "  •  " + game.hands.get(p).size(), compact ? 12 : 14, IVORY));
             TextView status = label(active ? "Memilih…" : game.last[p].isEmpty() ? "Siap" : game.last[p],
                     12, active ? GOLD : MINT);
             if (!active && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
@@ -435,10 +435,10 @@ public class MainActivity extends Activity {
 
     private void finishScreen() {
         screen.addView(label(game.result(), 28, GOLD), FILL, dp(compact ? 52 : 90));
-        screen.addView(label(game.passes == 4 ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
+        screen.addView(label(game.passes == PLAYERS ? "Semua lewat • Sisa tersedikit menang" : "Kartu habis",
                 16, MINT), FILL, dp(compact ? 36 : 48));
         nextPanel();
-        for (int p = 0; p < 4; p++) {
+        for (int p = 0; p < PLAYERS; p++) {
             LinearLayout line = row(compact || landscape ? 36 : 55);
             cell(line, label(NAMES[p], 18, IVORY), 1);
             cell(line, label(game.hands.get(p).size() + " kartu", 18, GOLD), 1);

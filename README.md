@@ -1,6 +1,6 @@
 # SONG LENG
 
-Permainan kartu Android berbahasa Indonesia untuk satu pemain melawan Ayu, Bima, dan Citra. Tanpa akun, iklan, izin internet, atau pembelian. Android 6.0 (API 23) atau lebih baru.
+Permainan kartu Android berbahasa Indonesia untuk satu pemain melawan Ayu, Bima, Citra, dan Dewi (lima pemain). Tanpa akun, iklan, izin internet, atau pembelian. Android 6.0 (API 23) atau lebih baru.
 
 ## Bermain
 
@@ -11,7 +11,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah:
 - Dua pak remi, termasuk empat joker. Masing-masing mendapat 20 kartu, sisanya tidak dimainkan. Kocok ulang sampai semua punya seri pembuka.
 - Tiap pemain membuka dengan minimal tiga kartu berurutan satu lambang. As bisa rendah atau tinggi, bukan K–A–2. Satu joker dapat mengisi satu posisi kosong per seri. Tanda ★ menunjukkan posisi tetap joker.
 - Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan tiga atau empat kartu senilai berbeda lambang, atau sambungkan satu kartu biasa ke kelompok di meja. Pilih baris yang dituju bila ada beberapa kemungkinan. Tanpa ambil atau buang.
-- Lewat hanya jika tidak ada langkah. Yang habis duluan menang. Setelah empat kali lewat berturut-turut, yang paling sedikit sisanya menang; jika sama, seri.
+- Lewat hanya jika tidak ada langkah. Yang habis duluan menang. Setelah lima kali lewat berturut-turut, yang paling sedikit sisanya menang; jika sama, seri.
 
 ## Membuat APK uji
 
