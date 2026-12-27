@@ -3,8 +3,14 @@ package id.febby.songleng;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
@@ -50,8 +56,7 @@ public class MainActivity extends Activity {
         }
         ScrollView page = new ScrollView(this);
         page.setFillViewport(true);
-        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{INK, FELT, 0xff062520}));
+        page.setBackground(background());
         page.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -67,6 +72,28 @@ public class MainActivity extends Activity {
         page.addView(root);
         page.getViewTreeObserver().addOnGlobalLayoutListener(() -> fitTable(page));
         setContentView(page);
+    }
+
+    private Drawable background() {
+        int id = getResources().getIdentifier("background", "drawable", getPackageName());
+        Bitmap source = id == 0 ? null : BitmapFactory.decodeResource(getResources(), id);
+        if (source == null) {
+            return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{INK, FELT, 0xff062520});
+        }
+        int width = getResources().getDisplayMetrics().widthPixels;
+        int height = getResources().getDisplayMetrics().heightPixels;
+        float scale = Math.max((float) width / source.getWidth(),
+                (float) height / source.getHeight());
+        int cropWidth = Math.min(source.getWidth(), Math.round(width / scale));
+        int cropHeight = Math.min(source.getHeight(), Math.round(height / scale));
+        Bitmap cropped = Bitmap.createBitmap(source,
+                (source.getWidth() - cropWidth) / 2,
+                (source.getHeight() - cropHeight) / 2, cropWidth, cropHeight);
+        BitmapDrawable image = new BitmapDrawable(getResources(), cropped);
+        image.setGravity(Gravity.FILL);
+        // Dark green veil keeps cards and text readable over the room photo.
+        return new LayerDrawable(new Drawable[]{image, new ColorDrawable(0x73082f2b)});
     }
 
     private void fitTable(ScrollView page) {
