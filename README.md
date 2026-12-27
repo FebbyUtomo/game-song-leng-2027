@@ -81,3 +81,12 @@ java -cp build/tests id.febby.songleng.GameTest
 Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat ini. Pilih entri untuk melihat waktu, pemenang atau seri, putaran, jumlah kartu tersisa, total poin dan rinciannya untuk kelima pemain. Log lama tetap bisa dibaca tanpa rincian baru.
 
 Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan penerima. Teks menyertakan nama pemain, hasil, dan rincian poin kartu yang tersisa jika tersedia. Tidak ada publikasi otomatis.
+
+Uji format ringkasan setelah menjalankan `./build.sh`:
+
+```sh
+cp="build/classes:${ANDROID_HOME:-$HOME/android}/platforms/android-35/android.jar"
+mkdir -p build/tests
+javac --release 8 -encoding UTF-8 -cp "$cp" -d build/tests tests/ResultLogTest.java
+java -cp "$cp:build/tests" id.febby.songleng.ResultLogTest
+```
