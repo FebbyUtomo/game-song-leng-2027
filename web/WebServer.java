@@ -20,7 +20,7 @@ public final class WebServer {
     private final SecureRandom random = new SecureRandom();
 
     WebServer(String upstream) {
-        this.upstream = upstream;
+        this.upstream = upstream.trim().replaceFirst("/+$", "");
     }
 
     public static void main(String[] args) throws IOException {

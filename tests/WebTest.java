@@ -64,7 +64,7 @@ public final class WebTest {
         RoomServer rooms = new RoomServer(new InetSocketAddress("127.0.0.1", 0));
         try {
             String server = "http://127.0.0.1:" + rooms.start();
-            WebServer web = new WebServer(server);
+            WebServer web = new WebServer(server + "/");
             solo(web);
             mixed(web, server);
             System.out.println("WebTest OK");
