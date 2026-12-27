@@ -21,9 +21,11 @@ public class ResultLogTest {
         for (int p = 0; p < Game.PLAYERS; p++) check(result.contains(game.name(p) + " · "));
 
         game.hands.set(2, Arrays.asList(-1, -1));
+        game.legacyServer = true;
         String online = ResultLog.format(game, true, "2026-12-27 16:00:00");
         check(online.contains("• Daring"));
         check(online.contains("Wira · 2 kartu · poin tidak tersedia"));
+        check(online.contains("Sari · 0 kartu · poin tidak tersedia"));
         System.out.println("Ringkasan Log dan Bagikan lulus.");
     }
 }

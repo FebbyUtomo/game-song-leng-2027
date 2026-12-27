@@ -13,6 +13,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -317,13 +318,20 @@ public class MainActivity extends Activity {
         scroll.addView(form);
         form.addView(label("Gunakan server yang sama dengan temanmu.", 14, MINT));
         EditText server = field(form, "https://alamat-server",
-                getPreferences(MODE_PRIVATE).getString("server", ""), 200);
+                getPreferences(MODE_PRIVATE).getString("server", "https://song-leng.onrender.com"), 200);
         server.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         EditText name = field(form, "Nama kamu (wajib)",
                 getPreferences(MODE_PRIVATE).getString("onlineName", ""), 14);
         form.addView(label("Nama terkunci setelah masuk.", 13, GOLD));
-        EditText code = field(form, "Kode 8 karakter untuk bergabung", "", 8);
-        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        EditText code = field(form, "Nomor ruang (8 digit)", "", 8);
+        code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        form.addView(label("Buat ruang: kosongkan untuk nomor otomatis.", 13, MINT));
+        CheckBox legacy = new CheckBox(this);
+        legacy.setText("Gabung dengan kode server lama");
+        legacy.setOnCheckedChangeListener((button, checked) -> code.setInputType(checked
+                ? android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                : android.text.InputType.TYPE_CLASS_NUMBER));
+        form.addView(legacy);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Ruang online")
                 .setView(scroll).setNegativeButton("Batal", null)
                 .setNeutralButton("Buat ruang", null).setPositiveButton("Gabung", null).create();
@@ -347,8 +355,9 @@ public class MainActivity extends Activity {
                 }
                 boolean join = id == AlertDialog.BUTTON_POSITIVE;
                 String invite = code.getText().toString().trim();
-                if (join && !invite.matches("[a-zA-Z2-9]{8}")) {
-                    code.setError("Masukkan 8 karakter kode ruang.");
+                boolean oldCode = join && legacy.isChecked();
+                if ((join || !invite.isEmpty()) && !invite.matches(oldCode ? "[a-zA-Z2-9]{8}" : "[0-9]{8}")) {
+                    code.setError(oldCode ? "Masukkan 8 karakter kode lama." : "Masukkan 8 digit nomor ruang.");
                     code.requestFocus();
                     return;
                 }
@@ -399,12 +408,15 @@ public class MainActivity extends Activity {
             button(row(50), "Batal", false, 1, this::exitRoom);
             return;
         }
-        screen.addView(label("KODE RUANG", 14, MINT));
+        boolean numeric = state.code.matches("[0-9]{8}");
+        screen.addView(label(numeric ? "NOMOR RUANG" : "KODE SERVER LAMA", 14, MINT));
         screen.addView(label(state.code, 32, GOLD), FILL, dp(58));
         button(row(50), "Bagikan undangan", false, 1, () -> {
             Intent invite = new Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, "SONG LENG • Main online\nServer: " + room.server
-                            + "\nKode: " + state.code + "\nIsi nama dan kode, lalu pilih Gabung.");
+                            + (numeric ? "\nNomor ruang: " : "\nKode server lama: ") + state.code
+                            + (numeric ? "\nIsi nama dan nomor, lalu pilih Gabung."
+                                    : "\nPilih kode server lama, isi nama dan kode, lalu pilih Gabung."));
             startActivity(Intent.createChooser(invite, "Undang teman"));
         });
         nextPanel();

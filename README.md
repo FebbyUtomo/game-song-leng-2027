@@ -10,8 +10,8 @@ Pilih **Main luring** dan isi nama. Nama keempat komputer sudah terisi dan boleh
 
 APK tidak menyertakan layanan publik. Setelah server di bawah dihosting:
 
-1. Pilih **Main online**, masukkan alamat HTTPS server tepercaya dan nama, lalu **Buat ruang**. Aplikasi mengingat alamat dan nama terakhir di perangkat.
-2. **Bagikan undangan** ke empat teman. Masing-masing memasukkan alamat server yang sama, nama berbeda dan kode delapan karakter, lalu **Gabung**. Jangan bagikan kode di tempat umum.
+1. Pilih **Main online**. Alamat awal adalah https://song-leng.onrender.com. Isi nama, masukkan nomor ruang 8 digit atau kosongkan agar dibuat otomatis, lalu pilih **Buat ruang**. Aplikasi mengingat alamat dan nama terakhir di perangkat.
+2. **Bagikan undangan** ke empat teman. Pada server yang sama, masing-masing cukup memasukkan nama berbeda dan nomor ruang, lalu **Gabung**. Jangan bagikan nomor di tempat umum. Untuk teman yang masih memakai APK 1.3, pilih nomor otomatis atau hindari 0 dan 1. Server lama hanya membuat kode acak; untuk kode berhuruf, centang **Gabung dengan kode server lama**.
 3. Setelah lima orang terhubung termasuk pembuat, pembuat memilih **Mulai permainan**. Nama terkunci sejak masuk. Server membagikan kartu dan memeriksa giliran; pemain lain hanya melihat jumlah kartu lawan.
 
 Selama pertandingan, pemain yang terputus lebih dari dua menit (termasuk pembuat) otomatis **PASS** pada gilirannya. Nama, kartu, dan kursinya tetap tersimpan. Biarkan aplikasi terbuka agar sesi yang sama tersambung kembali. Setelah PASS, baik otomatis maupun manual, pemain hanya bisa menyimak hingga pembagian kartu berikutnya.

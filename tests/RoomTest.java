@@ -169,6 +169,15 @@ public final class RoomTest {
             reject(() -> send(waiting, POLL, 0));
             System.out.println("RoomTest passed: 5 players, " + turns + " turns");
             if (args.length == 0) {
+                check(host.code.matches("[2-9]{8}"));
+                clock.addAndGet(60_000);
+                State custom = call(server, CREATE, "01234567", "", "Uji", 0, 0);
+                check(custom.code.equals("01234567"));
+                reject(() -> call(server, CREATE, custom.code, "", "Lain", 0, 0));
+                reject(() -> call(server, CREATE, "ABCD1234", "", "Lain", 0, 0));
+                reject(() -> call(server, CREATE, "1234567", "", "Lain", 0, 0));
+                check(join("01234567", "Tamu").count() == 2);
+                send(custom, LEAVE, 0);
                 clock.addAndGet(60_000);
                 disconnects(clock);
             }

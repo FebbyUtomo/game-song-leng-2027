@@ -93,9 +93,9 @@ public final class RoomServer {
         }
     }
 
-    private static String randomId(int length) {
+    private static String randomId(int length, String alphabet) {
         StringBuilder id = new StringBuilder();
-        for (int i = 0; i < length; i++) id.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
+        for (int i = 0; i < length; i++) id.append(alphabet.charAt(RANDOM.nextInt(alphabet.length())));
         return id.toString();
     }
 
@@ -122,7 +122,13 @@ public final class RoomServer {
             if (rooms.size() >= 500) throw new Rejected("Server penuh. Coba lagi nanti.");
             String host = name(input);
             checkCreation(address, now);
-            do { code = randomId(8); } while (rooms.containsKey(code));
+            if (code.isEmpty()) {
+                // APK 1.3 only accepts digits 2–9 in invitations.
+                do { code = randomId(8, "23456789"); } while (rooms.containsKey(code));
+            } else {
+                if (!code.matches("[0-9]{8}")) throw new Rejected("Nomor ruang harus 8 digit.");
+                if (rooms.containsKey(code)) throw new Rejected("Nomor ruang sudah dipakai. Pilih nomor lain.");
+            }
             rooms.put(code, new Room(address, host, now));
         }
         Room room = rooms.get(code);
@@ -188,7 +194,7 @@ public final class RoomServer {
         Room(String address, String host, long now) {
             creator = address;
             names[0] = host;
-            tokens[0] = randomId(32);
+            tokens[0] = randomId(32, ALPHABET);
             seen[0] = now;
         }
 
@@ -198,7 +204,7 @@ public final class RoomServer {
             for (String other : names)
                 if (player.equalsIgnoreCase(other)) throw new Rejected("Nama sudah dipakai di ruang ini.");
             names[seat] = player;
-            tokens[seat] = randomId(32);
+            tokens[seat] = randomId(32, ALPHABET);
             seen[seat] = now;
             revision++;
             return seat;
