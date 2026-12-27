@@ -253,10 +253,11 @@ function results() {
     $('desk').append(panel);
     return;
   }
+  panel.append(element('h3', 'Peringkat berdasarkan total poin'));
   const ranking = t.names.map((name,i) => ({name, i, total:t.scores.reduce((sum,row) => sum+row[i],0)}))
     .sort((a,b) => b.total-a.total);
   let rank;
-  const lines = ['SONG LENG · ' + title];
+  const lines = ['SONG LENG · ' + title, 'Ronde ' + t.round + ' · ' + t.result, 'Total poin'];
   ranking.forEach(({name,total},i) => {
     if (!i || total !== ranking[i-1].total) rank = i+1;
     const line = rank + '. ' + name + '   ' + total;
@@ -280,13 +281,13 @@ function results() {
 function saveImage(text) {
   const canvas = document.createElement('canvas');
   canvas.width = 1360;
-  canvas.height = 840;
+  canvas.height = 940;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#092729';
   ctx.fillRect(0,0,1360,840);
   ctx.font = 'bold 34px system-ui';
   text.split('\n').forEach((line,i) => {
-    ctx.fillStyle = i === 0 || i === 7 ? '#ffda89' : '#fffaf0';
+    ctx.fillStyle = i === 0 || line === 'Rekap per ronde' ? '#ffda89' : '#fffaf0';
     ctx.fillText(line,50,70+i*58,1260);
   });
   const link = element('a');

@@ -25,6 +25,8 @@ public final class WebTest {
         }
         if (!field(view,"finished").equals("true") || !field(view,"round").equals("3"))
             throw new AssertionError("Incomplete solo match");
+        if (!view.contains("\"result\":") || !view.contains("\"scores\":[["))
+            throw new AssertionError("Missing round result or cumulative scores");
         try {
             send(web, first, "play");
             throw new AssertionError("Accepted stale move");
