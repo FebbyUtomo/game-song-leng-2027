@@ -274,6 +274,7 @@ public class MainActivity extends Activity {
                 + "1   Buka dengan seri\nPilih minimal tiga kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Satu joker (★) boleh mengganti satu kartu seri.\n\n"
                 + "2   Setelah membuka\nTiap giliran, turunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau sambung satu kartu biasa ke kelompok mana pun di meja. Ketuk baris meja untuk memilih tujuan.\n\n"
                 + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat. Bila semua lewat berturut-turut, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
+                + "4   Poin sisa kartu\nJoker (★ dan A♠★) bernilai −50. As lainnya, K, Q, dan J bernilai 10. Kartu 2–10 sesuai angka. Poin tidak menentukan pemenang.\n\n"
                 + "Petunjuk memilihkan langkah. Ketuk kartu terpilih untuk membatalkan pilihan.")
             .setPositiveButton("Mengerti", null).show();
     }
@@ -486,9 +487,11 @@ public class MainActivity extends Activity {
                 16, MINT), FILL, dp(compact ? 36 : 48));
         nextPanel();
         for (int p = 0; p < PLAYERS; p++) {
-            LinearLayout line = row(compact || landscape ? 32 : 50);
-            cell(line, label(game.name(p), 16, IVORY), 1);
-            cell(line, label(game.hands.get(p).size() + " kartu", 18, GOLD), 1);
+            TextView summary = label(game.name(p) + " · " + game.hands.get(p).size()
+                    + " kartu · " + game.points(p) + " poin", 16, GOLD);
+            summary.setPadding(0, dp(10), 0, dp(3));
+            screen.addView(summary, FILL, AUTO);
+            screen.addView(label(game.pointDetails(p), 14, IVORY), FILL, AUTO);
         }
         button(row(55), "Main lagi", true, 1, this::start);
         button(row(50), "Kembali ke awal", false, 1, () -> {

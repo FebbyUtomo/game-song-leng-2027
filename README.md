@@ -16,6 +16,8 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah:
 - Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan tiga atau empat kartu senilai berbeda lambang, atau sambungkan satu kartu biasa ke kelompok di meja. Pilih baris yang dituju bila ada beberapa kemungkinan. Tanpa ambil atau buang.
 - Lewat hanya jika tidak ada langkah. Yang habis duluan menang. Setelah lima kali lewat berturut-turut, yang paling sedikit sisanya menang; jika sama, seri.
 
+- Hasil akhir merinci poin setiap kartu yang masih di tangan. Joker cetak dan As sekop bernilai −50, As lainnya serta K, Q, J bernilai 10, dan kartu 2–10 sesuai angka. Contoh: ★ + K♠ + 7♠ = −50 + 10 + 7 = −33 poin. Poin tidak menentukan pemenang.
+
 ## Membuat APK uji
 
 Gunakan JDK 17, zip, Android SDK Platform 35 dan Build Tools 35.0.0. Atur ANDROID_HOME jika SDK bukan di ~/android. Tidak perlu Gradle atau pustaka eksternal.

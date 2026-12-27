@@ -286,6 +286,27 @@ final class Game implements Serializable {
         }
     }
 
+    private static int cardPoints(int card) {
+        if (card == JOKER || card == WILD_ACE) return -50;
+        int rank = card % 13 + 1;
+        return rank == 1 || rank >= 10 ? 10 : rank;
+    }
+
+    int points(int player) {
+        int total = 0;
+        for (int card : hands.get(player)) total += cardPoints(card);
+        return total;
+    }
+
+    String pointDetails(int player) {
+        StringBuilder details = new StringBuilder();
+        for (int card : hands.get(player)) {
+            if (details.length() > 0) details.append(" + ");
+            details.append(face(card)).append(" (").append(cardPoints(card)).append(')');
+        }
+        return details.length() == 0 ? "Tidak ada kartu" : details.toString().replace('-', '−');
+    }
+
     String result() {
         int min = HAND_SIZE + 1, winner = -1;
         for (int i = 0; i < PLAYERS; i++) {

@@ -49,6 +49,25 @@ public class GameTest {
         check(set.accepts(39) && !set.accepts(0) && !set.accepts(40));
     }
 
+    private static void scoring() {
+        Game game = deal(JOKER, 12, 6);
+        check(game.points(0) == -33);
+        check(game.pointDetails(0).equals("★ (−50) + K♠ (10) + 7♠ (7)"));
+        game.hands.set(1, Arrays.asList(WILD_ACE, 13, 23, 24, 25));
+        check(game.points(1) == -10 && game.pointDetails(1).startsWith("A♠★ (−50)"));
+        game.hands.set(2, Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 9));
+        check(game.points(2) == 64);
+        game.hands.set(3, Arrays.asList(39, 39, 26));
+        check(game.points(3) == 30);
+        game.over = true;
+        game.passes = PLAYERS;
+        check(game.result().equals("Seri!"));
+        game.hands.set(4, Arrays.asList(10, 11));
+        check(game.result().equals("Dian menang!"));
+        game.hands.get(0).clear();
+        check(game.points(0) == 0 && game.pointDetails(0).equals("Tidak ada kartu"));
+    }
+
     private static void feedback() {
         Game game = deal(3, 4, 5, 5, 18, JOKER, JOKER);
         check(game.guidance(Arrays.asList(3, 4), -1, game.moves()).contains("6♠"));
@@ -133,6 +152,7 @@ public class GameTest {
         }
         check(passes.over && passes.result().equals("Dian menang!"));
         combinations();
+        scoring();
         feedback();
         Random random = new Random(2027);
         for (int i = 0; i < 1000; i++) simulate(random);
