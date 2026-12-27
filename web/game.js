@@ -224,8 +224,11 @@ function results() {
   const title = t.finished ? 'Peringkat akhir' : 'Hasil ronde ' + t.round;
   panel.append(element('h2', title));
   panel.append(element('p', 'Ronde ' + t.round + ' · ' + t.result));
+  const details = element('details');
+  details.append(element('summary','Rincian poin ronde ' + t.round));
+  t.details.forEach((detail,i) => details.append(element('p', t.names[i] + ': ' + detail)));
   if (!t.scores.length) {
-    panel.append(element('p', 'Server lama tidak mengirim semua poin. Peringkat tidak tersedia.'),
+    panel.append(element('p', 'Server lama tidak mengirim semua poin. Peringkat tidak tersedia.'), details,
       button('Kembali', home, 'gold'));
     $('desk').append(panel);
     return;
@@ -242,9 +245,6 @@ function results() {
   });
   const recap = ['Rekap per ronde', ...ranking.map(({name,i}) => name + ': ' + t.scores.map(row => row[i]).join(' · '))];
   panel.append(element('pre', recap.join('\n')));
-  const details = element('details');
-  details.append(element('summary','Rincian poin ronde ' + t.round));
-  t.details.forEach((detail,i) => details.append(element('p', t.names[i] + ': ' + detail)));
   panel.append(details);
   const actions = element('div', null, 'actions');
   if (t.finished) {
