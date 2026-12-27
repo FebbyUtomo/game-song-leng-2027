@@ -61,6 +61,17 @@ public final class RoomTest {
         check(wake.game.turn == 2 && wake.revision == returning.revision && !wake.game.over);
         clock.addAndGet(600_001);
         reject(() -> send(wake, POLL, 0));
+        State lobby = call(server, CREATE, "", "", "Host", 0, 0);
+        for (int i = 1; i < SEATS; i++) players[i] = join(lobby.code, "Tamu " + i);
+        State active = send(lobby, START, 0);
+        clock.addAndGet(120_000);
+        send(lobby, POLL, 0);
+        clock.incrementAndGet();
+        State paused = send(active, PLAY, 0);
+        check(paused.game.passes == 4 && !paused.game.over);
+        clock.addAndGet(120_001);
+        send(players[1], LEAVE, 0);
+        reject(() -> send(paused, POLL, 0));
         System.out.println("Disconnect PASS and reconnection passed");
     }
 

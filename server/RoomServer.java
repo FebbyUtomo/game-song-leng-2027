@@ -133,9 +133,11 @@ public final class RoomServer {
         else {
             seat = Arrays.asList(room.tokens).indexOf(token);
             if (seat < 0) throw new Rejected("Sesi berakhir.");
-            if (room.game != null && room.game.turn == seat) room.skipDisconnected(now);
-            room.seen[seat] = now;
-            room.skipDisconnected(now);
+            if (action == PLAY || action == POLL || action == START && room.game == null) {
+                if (room.game != null && room.game.turn == seat) room.skipDisconnected(now);
+                room.seen[seat] = now;
+                room.skipDisconnected(now);
+            }
             if (action == LEAVE) {
                 if (room.game == null || !room.game.over) {
                     if (seat == 0 || room.game != null) rooms.remove(code);
