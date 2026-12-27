@@ -1,6 +1,6 @@
 FROM eclipse-temurin:17-jdk AS build
 WORKDIR /app
-COPY src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/RoomServer.java ./
+COPY src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/Spectator.java server/RoomServer.java ./
 RUN javac -encoding UTF-8 -d classes *.java
 
 FROM eclipse-temurin:17-jre
