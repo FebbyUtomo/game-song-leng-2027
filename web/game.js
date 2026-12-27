@@ -102,6 +102,16 @@ async function send(op, extra = {}) {
   }
 }
 
+function lastAction(last) {
+  if (!last.startsWith('+')) return last;
+  if (/^\+\d+ kartu$/.test(last)) return 'Turun ' + last.slice(1);
+  return 'Sambung ' + last.slice(1);
+}
+function passMessage(t) {
+  return t.round === t.rounds
+    ? 'Tak ada langkah. Lewat dan tunggu hasil akhir.'
+    : 'Tak ada langkah. Lewat hingga ronde berikutnya.';
+}
 function render() {
   const t = table;
   document.body.classList.toggle('playing', !!t.match && !t.over);
@@ -129,7 +139,9 @@ function render() {
   t.names.forEach((name, i) => {
     const seat = element('div', i === t.seat ? 'Kamu' : name, 'player' + (i === t.turn ? ' active' : ''));
     seat.title = name;
-    seat.append(element('small', t.sizes[i] + ' kartu'), element('small', t.last[i]));
+    const count = element('small', t.sizes[i] + ' kartu');
+    const action = element('small', lastAction(t.last[i]));
+    seat.append(count, action);
     players.append(seat);
   });
   const felt = element('div', null, 'felt');
@@ -235,7 +247,7 @@ function update() {
   document.querySelectorAll('.group').forEach((node,i) => node.classList.toggle('selected', i === target));
   let text;
   if (!table.moves) text = 'Menunggu giliranmu…';
-  else if (!table.moves.length) text = 'Tidak ada langkah. Lewat hingga ronde berikutnya.';
+  else if (!table.moves.length) text = passMessage(table);
   else {
     const valid = matches();
     $('play').disabled = !valid.length;
