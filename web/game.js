@@ -23,6 +23,11 @@ function notice(message) {
   $('notice').textContent = message;
 }
 function home() {
+  clearTimeout(timer);
+  watching?.controller.abort();
+  watching = null;
+  storage('sessionStorage', 'watchRoom', '');
+  $('leave').textContent = 'Keluar';
   document.body.classList.remove('playing');
   storage('sessionStorage', 'table', '');
   storage('sessionStorage', 'selection', '');
@@ -32,15 +37,25 @@ function home() {
   $('status').textContent = 'MEJA PRIVAT';
   showHistory();
 }
-function mode(online) {
-  $('solo').setAttribute('aria-pressed', !online);
+function mode(online, spectator = false) {
+  $('watch').setAttribute('aria-pressed', spectator);
+  $('playerField').hidden = $('roundField').hidden = spectator;
+  $('setup').elements.player.disabled = spectator;
+  $('setup').elements.code.placeholder = spectator ? 'Masukkan 8 digit nomor ruang' : 'Kosongkan untuk nomor otomatis';
+  $('solo').setAttribute('aria-pressed', !online && !spectator);
   $('online').setAttribute('aria-pressed', online);
-  $('room').hidden = $('join').hidden = $('address').hidden = !online;
+  $('join').hidden = $('address').hidden = !online;
+  $('room').hidden = !online && !spectator;
   $('begin').value = online ? 'create' : 'solo';
   $('begin').textContent = online ? 'Buat ruang' : 'Mulai bermain';
   $('info').textContent = online
     ? 'Isi nomor 8 digit lalu tekan Enter untuk bergabung. Ronde mengikuti pembuat ruang.'
     : 'Kamu akan bermain melawan empat pemain komputer.';
+  if (spectator) {
+    $('begin').value = 'watch';
+    $('begin').textContent = 'Tonton pertandingan';
+    $('info').textContent = 'Lihat meja dan skor tanpa mengambil kursi. Kartu di tangan tetap rahasia. Di server lama, satu pemain harus aktif di web ini.';
+  }
   notice('');
 }
 fetch('/server').then(response => {
@@ -53,14 +68,20 @@ fetch('/server').then(response => {
 });
 $('solo').onclick = () => mode(false);
 $('online').onclick = () => mode(true);
+$('watch').onclick = () => mode(false, true);
 for (let n = 3; n <= 10; n++) $('setup').elements.rounds.add(new Option(n + ' ronde', n, n === 5, n === 5));
 $('setup').onsubmit = event => {
   event.preventDefault();
   const fields = Object.fromEntries(new FormData($('setup')));
+  if ($('begin').value === 'watch') return startWatching(fields.code.trim());
   const action = !$('room').hidden && fields.code.trim() ? 'join' : $('begin').value;
   send(event.submitter?.value || action, fields);
 };
 $('leave').onclick = () => {
+  if (watching) {
+    notice('');
+    return home();
+  }
   if (table.finished) return home();
   if (confirm(table.code ? 'Keluar bisa menutup ruang untuk semua pemain. Lanjutkan?' : 'Tinggalkan pertandingan ini?')) send('leave');
 };
@@ -112,6 +133,34 @@ function passMessage(t) {
     ? 'Tak ada langkah. Lewat dan tunggu hasil akhir.'
     : 'Tak ada langkah. Lewat hingga ronde berikutnya.';
 }
+function board(t) {
+  const heading = element('div', null, 'row');
+  heading.append(element('h3', 'Ronde ' + t.round + ' / ' + t.rounds),
+    element('h3', t.over ? t.result : t.moves ? 'Giliranmu' : 'Giliran ' + t.names[t.turn]));
+  const players = element('div', null, 'players');
+  t.names.forEach((name, i) => {
+    const seat = element('div', i === t.seat ? 'Kamu' : name, 'player' + (!t.over && i === t.turn ? ' active' : ''));
+    seat.title = name;
+    const count = element('small', t.sizes[i] + ' kartu');
+    const action = element('small', lastAction(t.last[i]));
+    seat.append(count, action);
+    players.append(seat);
+  });
+  const felt = element('div', null, 'felt');
+  if (!t.groups.length) felt.append(element('div', '♠  ♥  ♣  ♦  ·  Meja kosong', 'empty'));
+  t.groups.forEach((group,i) => {
+    const row = t.watching ? element('div', null, 'group') : button('', () => {
+      if (!t.moves || !t.opened) return;
+      target = target === i ? -1 : i;
+      update();
+    }, 'group');
+    row.append(element('b', i+1));
+    for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
+    felt.append(row);
+  });
+  return {heading, players, felt};
+}
+
 function render() {
   const t = table;
   document.body.classList.toggle('playing', !!t.match && !t.over);
@@ -132,30 +181,7 @@ function render() {
     return;
   }
   if (t.over) return results();
-  const heading = element('div', null, 'row');
-  heading.append(element('h3', 'Ronde ' + t.round + ' / ' + t.rounds),
-    element('h3', t.moves ? 'Giliranmu' : 'Giliran ' + t.names[t.turn]));
-  const players = element('div', null, 'players');
-  t.names.forEach((name, i) => {
-    const seat = element('div', i === t.seat ? 'Kamu' : name, 'player' + (i === t.turn ? ' active' : ''));
-    seat.title = name;
-    const count = element('small', t.sizes[i] + ' kartu');
-    const action = element('small', lastAction(t.last[i]));
-    seat.append(count, action);
-    players.append(seat);
-  });
-  const felt = element('div', null, 'felt');
-  if (!t.groups.length) felt.append(element('div', '♠  ♥  ♣  ♦  ·  Meja kosong', 'empty'));
-  t.groups.forEach((group,i) => {
-    const row = button('', () => {
-      if (!t.moves || !t.opened) return;
-      target = target === i ? -1 : i;
-      update();
-    }, 'group');
-    row.append(element('b', i+1));
-    for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
-    felt.append(row);
-  });
+  const {heading, players, felt} = board(t);
   if (!t.expanded) heading.append(element('small','Server lama: sambung 1 kartu'));
   const rack = element('div', null, 'rack');
   const line = element('div', null, 'row');
@@ -366,6 +392,89 @@ function saveImage(text) {
   link.href = canvas.toDataURL();
   link.click();
 }
+// Spectators never receive or use a player session.
+let watching;
+function startWatching(code, stream = '') {
+  if (busy || watching) return;
+  if (!/^[0-9]{8}$/.test(code)) return notice('Nomor ruang harus 8 digit.');
+  watching = {code, stream, controller:new AbortController()};
+  $('home').hidden = true;
+  $('desk').hidden = $('leave').hidden = false;
+  $('status').textContent = 'TONTON · ' + code;
+  $('leave').textContent = 'Kembali';
+  $('desk').replaceChildren();
+  notice('Menghubungkan…');
+  refreshWatch(watching);
+}
+
+async function refreshWatch(view) {
+  try {
+    const response = await fetch('/game', {
+      method:'POST', headers:{'X-Song-Leng':'1'}, signal:view.controller.signal,
+      body:new URLSearchParams({op:'watch', code:view.code})
+    });
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (view !== watching) return;
+    if (data.error || !data.watching || data.code !== view.code || (view.stream && view.stream !== data.stream)) {
+      home();
+      mode(false, true);
+      $('setup').elements.code.value = view.code;
+      notice(data.error || 'Pertandingan sudah berakhir.');
+      return;
+    }
+    view.stream = data.stream;
+    storage('sessionStorage', 'watchRoom', view.code + ':' + view.stream);
+    notice('');
+    if (view.revision !== data.revision) {
+      renderWatch(data);
+      view.revision = data.revision;
+    }
+    if (data.finished) return;
+  } catch {
+    if (view !== watching) return;
+    notice('Siaran terputus. Mencoba kembali…');
+  }
+  timer = setTimeout(() => refreshWatch(view), 2000);
+}
+
+function renderWatch(t) {
+  const panel = element('div', null, 'watch-panel');
+  const banner = element('div', null, 'row');
+  banner.append(element('h2', t.finished ? 'Pertandingan selesai' : t.started ? 'Meja langsung' : 'Menunggu pemain'),
+    element('span', 'Hanya menonton', 'watch-label'));
+  panel.append(banner);
+  if (!t.started) {
+    const lobby = element('div', null, 'panel center');
+    const count = t.names.filter(Boolean).length;
+    lobby.append(element('h3', count + ' / 5 pemain · ' + t.rounds + ' ronde'));
+    t.names.forEach((name, i) => lobby.append(element('div', (i+1) + '. ' + (name || 'Kursi kosong'), 'row')));
+    lobby.append(element('p', count === 5 ? 'Menunggu pembuat ruang memulai.' : 'Meja akan tampil saat permainan dimulai.'));
+    panel.append(lobby);
+  } else {
+    const {heading, players, felt} = board(t);
+    panel.append(heading, players, felt);
+    if (t.over && !t.finished) panel.append(element('p', 'Menunggu ronde berikutnya.'));
+    if (t.scores.length) {
+      const scores = element('div', null, 'panel center');
+      scores.append(element('h2', t.finished ? 'Peringkat akhir' : 'Peringkat sementara'));
+      const ranking = t.names.map((name,i) => ({name, total:t.scores.reduce((sum, row) => sum+row[i], 0)}))
+        .sort((a,b) => b.total-a.total);
+      let rank;
+      ranking.forEach(({name,total},i) => {
+        if (!i || total !== ranking[i-1].total) rank = i+1;
+        const row = element('div', null, 'row');
+        row.append(element('span', rank + '. ' + name), element('strong', total + ' poin'));
+        scores.append(row);
+      });
+      panel.append(scores);
+    }
+  }
+  $('desk').replaceChildren(panel);
+}
+
 showHistory();
 const saved = storage('sessionStorage','table');
+const savedWatch = storage('sessionStorage', 'watchRoom');
 if (saved) send('poll', {id:saved});
+else if (savedWatch) startWatching(...savedWatch.split(':'));

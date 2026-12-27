@@ -5,6 +5,9 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import static id.febby.songleng.Spectator.json;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -89,6 +92,7 @@ public final class WebServer {
         long now = System.currentTimeMillis();
         sessions.values().removeIf(t -> now - t.lastSeen > 3600000);
         String op = input.getOrDefault("op", "");
+        if (op.equals("watch")) return watch(input.getOrDefault("code", "").trim());
         if (Set.of("solo", "create", "join").contains(op)) {
             if (sessions.size() >= 200) throw new Rejected("Meja penuh. Coba lagi nanti.");
             String player = name(input.getOrDefault("player", ""));
@@ -111,6 +115,7 @@ public final class WebServer {
                     throw new Rejected("Nomor ruang harus 8 digit.");
                 table.state = call(upstream, op.equals("create") ? CREATE : JOIN, code, "", player, 0, rounds);
             }
+            table.confirm();
             sessions.put(table.id, table);
             return table.view();
         }
@@ -134,14 +139,60 @@ public final class WebServer {
                     case "play" -> PLAY;
                     default -> throw new Rejected("Perintah tidak dikenal.");
                 };
-                State update = call(upstream, action, s.code, s.token, "", s.revision, move);
-                if (update != null) table.state = update;
+                try {
+                    State update = call(upstream, action, s.code, s.token, "", s.revision, move);
+                    if (update != null) table.state = update;
+                    table.confirm();
+                } catch (Rejected e) {
+                    if (action == POLL) table.broadcast = null;
+                    throw e;
+                }
             } else if (s.code.isEmpty() && !s.finished()) {
                 if (op.equals("next") && s.game.over) table.deal();
                 else if (op.equals("play") && !s.game.over) table.play(move);
                 else if (!op.equals("poll")) throw new Rejected("Langkah tidak sah.");
             }
             return table.state.revision == rev ? "{}" : table.view();
+        }
+    }
+
+    private record Broadcast(String code, String stream, int revision, long confirmed, String body) {}
+
+    private String watch(String code) throws IOException {
+        if (!code.matches("[0-9]{8}")) throw new Rejected("Nomor ruang harus 8 digit.");
+        HttpURLConnection http = (HttpURLConnection) new URL(upstream + Spectator.PATH).openConnection();
+        http.setInstanceFollowRedirects(false);
+        http.setConnectTimeout(6000);
+        http.setReadTimeout(8000);
+        http.setDoOutput(true);
+        http.setRequestMethod("POST");
+        http.setRequestProperty("Content-Type", "application/octet-stream");
+        http.setFixedLengthStreamingMode(8);
+        try {
+            try (var out = http.getOutputStream()) {
+                out.write(code.getBytes(UTF_8));
+            }
+            switch (http.getResponseCode()) {
+                case 200:
+                    if (!"application/json; charset=utf-8".equalsIgnoreCase(http.getContentType()))
+                        throw new IOException();
+                    try (var in = http.getInputStream()) {
+                        return new String(in.readNBytes(32768), UTF_8);
+                    }
+                case 404:
+                    // Unmodified room servers don't have the spectator endpoint.
+                    long cutoff = System.currentTimeMillis() - 30000;
+                    Broadcast latest = sessions.values().stream().map(t -> t.broadcast)
+                            .filter(b -> b != null && code.equals(b.code) && b.confirmed >= cutoff)
+                            .max(Comparator.comparingLong(Broadcast::confirmed)).orElse(null);
+                    if (latest != null) return latest.body;
+                    throw new Rejected("Server lama: Tonton perlu satu pemain aktif di web ini. Periksa nomor ruang.");
+                case 410: throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
+                case 429: throw new Rejected("Terlalu banyak percobaan. Coba lagi nanti.");
+                default: throw new IOException();
+            }
+        } finally {
+            http.disconnect();
         }
     }
 
@@ -161,6 +212,15 @@ public final class WebServer {
         final String id = UUID.randomUUID().toString();
         volatile long lastSeen = System.currentTimeMillis();
         State state = new State();
+        volatile Broadcast broadcast;
+
+        void confirm() {
+            State s = state;
+            if (s.code.isEmpty() || s.tableId == null) return;
+            String body = broadcast != null && broadcast.revision == s.revision ? broadcast.body :
+                    Spectator.snapshot(s.code, s.tableId, s.revision, s.names, s.rounds, Arrays.asList(s.scores), s.game);
+            broadcast = new Broadcast(s.code, s.tableId, s.revision, System.currentTimeMillis(), body);
+        }
 
         void deal() {
             state.game = new Game(random, state.names, state.scores.length + 1);
@@ -232,21 +292,5 @@ public final class WebServer {
             }
             return json(data);
         }
-    }
-
-    private static String json(Object value) {
-        if (value instanceof Map<?,?> map) return map.entrySet().stream()
-                .map(e -> json(e.getKey()) + ":" + json(e.getValue())).collect(Collectors.joining(",", "{", "}"));
-        if (value instanceof List<?> list) return list.stream().map(WebServer::json)
-                .collect(Collectors.joining(",", "[", "]"));
-        if (value instanceof String str) {
-            StringBuilder b = new StringBuilder("\"");
-            for (char c : str.toCharArray()) {
-                if (c < 32 || c == '"' || c == '\\') b.append(String.format("\\u%04x", (int)c));
-                else b.append(c);
-            }
-            return b.append('"').toString();
-        }
-        return String.valueOf(value);
     }
 }

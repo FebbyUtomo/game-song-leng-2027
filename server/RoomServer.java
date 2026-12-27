@@ -38,6 +38,7 @@ public final class RoomServer {
         this.clock = clock;
         server = HttpServer.create(address, 64);
         server.createContext(PATH, this::handle);
+        server.createContext(Spectator.PATH, this::watch);
         server.createContext("/", exchange -> {
             try (exchange) {
                 if (!"/".equals(exchange.getRequestURI().getPath())) {
@@ -62,6 +63,52 @@ public final class RoomServer {
     void stop() {
         server.stop(0);
         workers.shutdownNow();
+    }
+
+    private void watch(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            if (!Spectator.PATH.equals(exchange.getRequestURI().getPath()) ||
+                    !"POST".equals(exchange.getRequestMethod()) ||
+                    !"application/octet-stream".equals(exchange.getRequestHeaders().getFirst("Content-Type"))) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            String code = new String(exchange.getRequestBody().readNBytes(9), java.nio.charset.StandardCharsets.UTF_8);
+            if (!code.matches("[0-9]{8}")) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            String view;
+            try {
+                view = spectatorView(clientAddress(exchange), code);
+            } catch (Rejected e) {
+                exchange.sendResponseHeaders(429, -1);
+                return;
+            }
+            if (view == null) {
+                exchange.sendResponseHeaders(410, -1);
+                return;
+            }
+            byte[] body = view.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+        }
+    }
+
+    // Viewing must never refresh a player's presence, skip a turn or deal a round.
+    private synchronized String spectatorView(String address, String code) throws Rejected {
+        checkJoin(address, clock.getAsLong());
+        long now = clock.getAsLong();
+        Room room = rooms.get(code);
+        if (room == null || room.timedOut(now)) {
+            if (failedJoins.size() >= 4096) failedJoins.removeFirst();
+            failedJoins.addLast(new FailedJoin(address, now));
+            return null;
+        }
+        return Spectator.snapshot(code, room.tableId, room.revision, room.names, room.rounds,
+                room.scores, room.game);
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -323,12 +370,17 @@ public final class RoomServer {
             return last;
         }
 
-        boolean expired(long now) {
+        boolean timedOut(long now) {
             if (game != null) return game.over && !betweenRounds() ? now - finishedAt > TIMEOUT
                     : now - lastContact() > 600_000L;
-            for (int i = 0; i < SEATS; i++) {
+            return now - seen[0] > TIMEOUT;
+        }
+
+        boolean expired(long now) {
+            if (timedOut(now)) return true;
+            if (game != null) return false;
+            for (int i = 1; i < SEATS; i++) {
                 if (tokens[i] != null && now - seen[i] > TIMEOUT) {
-                    if (i == 0) return true;
                     remove(i);
                 }
             }

@@ -30,7 +30,7 @@ Uji lokal dengan JDK 17 dan Docker tanpa membuka layanan publik:
 ```sh
 docker build -t song-room .
 docker run --rm -d --name song-room-test -p 127.0.0.1:18137:8080 song-room
-javac -encoding UTF-8 -d build/server src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/RoomServer.java tests/RoomTest.java
+javac -encoding UTF-8 -d build/server src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/Spectator.java server/RoomServer.java tests/RoomTest.java
 java -cp build/server id.febby.songleng.RoomTest http://127.0.0.1:18137
 docker stop song-room-test
 ```
@@ -109,7 +109,7 @@ java -cp "$cp:build/tests" id.febby.songleng.ResultLogTest
 Dari akar repositori:
 
 ```sh
-javac -encoding UTF-8 -d build/web src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java web/WebServer.java
+javac -encoding UTF-8 -d build/web src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/Spectator.java web/WebServer.java
 java -cp build/web id.febby.songleng.WebServer
 ```
 
@@ -119,11 +119,15 @@ Untuk pengujian lokal, jalankan RoomServer pada port 8080 dan gunakan `java -Dro
 
 Untuk bermain bersama Android v1.10-uji3, pilih **Main online**. Web memakai protokol APK melalui server web ke https://song-leng.onrender.com. Pastikan APK memakai alamat yang sama dan versi server mendukung aturan yang diinginkan. Gunakan nomor ruang 8 digit dan lima nama berbeda. Pembuat ruang memulai saat semua terhubung. Jika layanan tidur, tunggu sekitar satu menit dan coba lagi.
 
+**Tonton** → masukkan nomor ruang 8 digit → **Tonton pertandingan**. Siapa pun yang mengetahui nomor dan dapat mengakses server baru bisa melihat nama, jumlah kartu, kelompok di meja, giliran serta skor, bukan isi tangan. Bagikan nomor hanya kepada orang yang diizinkan. Penonton tidak mengambil kursi dan tidak bisa bermain atau menutup ruang. Tombol **Kembali** hanya menghentikan tampilan.
+
+Untuk meja lima APK v1.10-uji3 tanpa pemain web, gunakan RoomServer baru di atas pada alamat yang sama untuk semua klien. Server lama belum menyediakan akses penonton; web hanya dapat menampilkan data publik dari pemain yang aktif di proses web yang sama (maksimal 30 detik sejak pembaruan terakhir).
+
 Tetap buka tab selama bermain. ID sesi disimpan di tab; sesi lokal hilang setelah satu jam tidak aktif atau saat server web dimulai ulang. Log 20 hasil terakhir disimpan di peramban jika penyimpanan diizinkan; pilih **Simpan PNG** di akhir untuk membagikan rekap. Jangan pakai nama sensitif di perangkat bersama.
 
 Uji tanpa menghubungi Render, setelah kompilasi di atas:
 
 ```sh
-javac -encoding UTF-8 -cp build/web -d build/web server/RoomServer.java tests/WebTest.java
+javac -encoding UTF-8 -cp build/web -d build/web server/Spectator.java server/RoomServer.java tests/WebTest.java
 java -cp build/web id.febby.songleng.WebTest
 ```

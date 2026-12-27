@@ -126,3 +126,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
   .rack .actions button{min-height:38px;padding:4px}
   .playing #notice{position:fixed;top:0;bottom:auto;margin:0;padding:4px 8px;pointer-events:none}
 }
+.watch-panel .group{border:1px solid var(--line);border-radius:10px;min-height:44px}
+.watch-panel .panel{margin-top:16px}
+.watch-panel .panel p{margin:16px 0 0}
+.watch-panel>.row:first-child{margin:0 0 16px}
+.watch-panel h2{margin:0;font-size:24px}
+.watch-label{font-size:14px;color:var(--mint)}
+@media(max-width:450px){
+  .watch-panel h2{font-size:20px}
+  .watch-panel .player{font-size:11px}
+  header strong{letter-spacing:0}
+  nav button{font-size:13px}
+}

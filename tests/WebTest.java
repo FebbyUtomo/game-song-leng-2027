@@ -60,6 +60,58 @@ public final class WebTest {
         send(web, guest, "leave");
     }
 
+    private static String watch(WebServer web, State[] clients) throws Exception {
+        String view = web.command(Map.of("op","watch","code",clients[0].code));
+        if (!view.contains("\"watching\":true")) throw new AssertionError(view);
+        for (String key : List.of("seat","id","token","hand","hands","opened","moves","hint","reserve","details"))
+            if (view.contains("\"" + key + "\":")) throw new AssertionError(key);
+        for (State client : clients)
+            if (client != null && view.contains(client.token)) throw new AssertionError("Player token");
+        return view;
+    }
+
+    private static void spectators(WebServer web, String server, java.util.concurrent.atomic.AtomicLong clock)
+            throws Exception {
+        State[] clients = new State[SEATS];
+        clients[0] = call(server, CREATE, "", "", "APK 0", 0, 3);
+        String code = clients[0].code;
+        String lobby = watch(web, clients);
+        if (!lobby.contains("\"started\":false")) throw new AssertionError(lobby);
+        for (int i = 1; i < SEATS; i++) {
+            clients[i] = call(server, JOIN, code, "", "APK " + i, 0, 0);
+            if (clients[i].seat != i) throw new AssertionError("Spectator occupied seat");
+        }
+        for (String op : List.of("start","leave","play","next","poll"))
+            if (!web.command(Map.of("op",op,"id",field(lobby,"stream"),"code",code)).equals("{\"closed\":true}"))
+                throw new AssertionError(op);
+        State state = call(server, START, code, clients[0].token, "", 0, 0);
+        for (int round = 1; round <= 3; round++) {
+            String view = watch(web, clients);
+            if (!view.contains("APK 4") || !view.contains("\"sizes\":[20,20,20,20,20]") ||
+                    !field(view,"round").equals(String.valueOf(round))) throw new AssertionError(view);
+            while (!state.game.over) {
+                String token = clients[state.game.turn].token;
+                state = call(server, POLL, code, token, "", 0, 0);
+                List<Game.Move> options = state.game.moves();
+                state = call(server, PLAY, code, token, "", state.revision,
+                        options.isEmpty() ? -1 : options.indexOf(Game.hint(options)));
+                view = watch(web, clients);
+                if (!field(view,"revision").equals(String.valueOf(state.revision)) ||
+                        !field(view,"turn").equals(String.valueOf(state.game.turn)) ||
+                        !view.contains("\"groups\":" + Spectator.json(state.game.table.stream().map(Game.Group::label).toList())) ||
+                        !view.contains("\"sizes\":" + Spectator.json(state.game.hands.stream().map(List::size).toList())))
+                    throw new AssertionError(view);
+            }
+            if (!view.contains("\"result\":") || !view.contains("\"scores\":[[") ||
+                    !field(view,"finished").equals(String.valueOf(round == 3))) throw new AssertionError(view);
+            if (round < 3) {
+                clock.addAndGet(16000);
+                if (!watch(web, clients).equals(view)) throw new AssertionError("Watcher dealt next round");
+                state = call(server, POLL, code, clients[0].token, "", 0, 0);
+            }
+        }
+    }
+
     private static void extensionHints() {
         Game g = new Game(Game.NAMES, "test");
         g.opened[0] = true;
@@ -78,12 +130,14 @@ public final class WebTest {
 
     public static void main(String[] args) throws Exception {
         extensionHints();
-        RoomServer rooms = new RoomServer(new InetSocketAddress("127.0.0.1", 0));
+        var clock = new java.util.concurrent.atomic.AtomicLong(100000);
+        RoomServer rooms = new RoomServer(new InetSocketAddress("127.0.0.1", 0), clock::get);
         try {
             String server = "http://127.0.0.1:" + rooms.start();
             WebServer web = new WebServer(server + "/");
             solo(web);
             mixed(web, server);
+            spectators(web, server, clock);
             System.out.println("WebTest OK");
         } finally {
             rooms.stop();
