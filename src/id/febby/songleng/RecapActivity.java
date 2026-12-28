@@ -17,11 +17,22 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * Preview + export of the result image (BangBoss, 28 Dec 2026): ranking,
+ * per-round recap, last-round point details, room detail, play time and
+ * duration on one green-gold PNG. Save goes through the system document
+ * picker (Downloads/gallery, no storage permission); share sends the PNG
+ * through RecapProvider with the text summary attached.
+ */
 public final class RecapActivity extends Activity {
     private static final int PNG = 1, JPEG = 2;
-    private static final int INK = 0xff082f2b, GOLD = 0xffffcf73, IVORY = 0xfffff8e8;
+    private static final int INK = 0xff06231c, GOLD = 0xffffda89, IVORY = 0xfffff8e8;
+    private static final int MINT = 0xffa2debf, PANEL = 0x1affffff;
     private Bitmap image;
+    private ResultImage model;
     private LinearLayout actions;
     private boolean sharing;
 
@@ -30,11 +41,18 @@ public final class RecapActivity extends Activity {
                 .putExtra("result", result).putExtra("sharing", sharing));
     }
 
+    static void openImage(Activity activity, ResultImage model, boolean sharing) {
+        activity.startActivity(new Intent(activity, RecapActivity.class)
+                .putExtra("image", model.encode()).putExtra("sharing", sharing));
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         sharing = getIntent().getBooleanExtra("sharing", false);
-        TableRecap recap = new TableRecap(getIntent().getStringExtra("result"));
-        image = draw(recap);
+        String encoded = getIntent().getStringExtra("image");
+        model = encoded != null ? ResultImage.decode(encoded)
+                : ResultImage.fromTableRecap(new TableRecap(getIntent().getStringExtra("result")));
+        image = draw(model);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(INK);
@@ -45,7 +63,7 @@ public final class RecapActivity extends Activity {
         });
         ImageView preview = new ImageView(this);
         preview.setImageBitmap(image);
-        preview.setContentDescription(recap.summary());
+        preview.setContentDescription(model.summary());
         page.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1));
         actions = new LinearLayout(this);
         for (int type : new int[]{PNG, JPEG}) {
@@ -58,66 +76,126 @@ public final class RecapActivity extends Activity {
         setContentView(page);
     }
 
-    private static Bitmap draw(TableRecap recap) {
-        int rankingHeight = 134 + 66 * recap.standings.length;
-        int height = 458 + rankingHeight + 102 * recap.scores.length;
-        Bitmap bitmap = Bitmap.createBitmap(1440, height, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        canvas.drawColor(INK);
+    private static List<String> wrap(Paint paint, String text, float maxWidth) {
+        List<String> lines = new ArrayList<>();
+        String line = "";
+        for (String word : text.split("\\s+")) {
+            if (!line.isEmpty() && paint.measureText(line + " " + word) > maxWidth) {
+                lines.add(line);
+                line = word;
+            } else line = line.isEmpty() ? word : line + " " + word;
+        }
+        if (!line.isEmpty()) lines.add(line);
+        return lines;
+    }
+
+    private static Bitmap draw(ResultImage model) {
+        int W = 1080, M = 56, width = W - 2 * M;
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTextSize(30);
+        List<String> meta = new ArrayList<>();
+        for (String line : model.metaLines()) meta.addAll(wrap(paint, line, width));
+        paint.setTextSize(28);
+        List<String> details = new ArrayList<>();
+        for (int p = 0; p < model.details.length; p++)
+            details.addAll(wrap(paint, model.names[p] + ": " + model.details[p], width));
+        int recapRows = model.names.length + 1;
+        int height = 300 + meta.size() * 42 + 70 + model.names.length * 60
+                + 80 + recapRows * 54 + (details.isEmpty() ? 40 : 80 + details.size() * 40) + 70;
+        Bitmap bitmap = Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        canvas.drawColor(0xff0d3b2e);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(4);
+        paint.setColor(0xffc9a24b);
+        canvas.drawRect(18, 18, W - 18, height - 18, paint);
+        paint.setStyle(Paint.Style.FILL);
+        int y = 104;
         paint.setColor(GOLD);
         paint.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        paint.setTextSize(68);
-        canvas.drawText("SONG LENG", 56, 108, paint);
+        paint.setTextSize(58);
+        canvas.drawText("♠ SONG LENG", M, y, paint);
+        y += 76;
+        paint.setColor(IVORY);
+        paint.setTextSize(46);
+        canvas.drawText(model.title, M, y, paint);
+        y += 56;
+        paint.setTypeface(Typeface.DEFAULT);
+        paint.setTextSize(34);
+        paint.setColor(MINT);
+        canvas.drawText(model.result, M, y, paint);
+        y += 58;
+        paint.setTextSize(30);
+        paint.setColor(0xffe8f2e4);
+        for (String line : meta) { canvas.drawText(line, M, y, paint); y += 42; }
+        y += 28;
+        paint.setColor(GOLD);
         paint.setTypeface(Typeface.DEFAULT_BOLD);
         paint.setTextSize(36);
-        paint.setColor(IVORY);
-        canvas.drawText("Rekap akhir  •  " + recap.scores.length + " ronde", 58, 174, paint);
-        paint.setTextAlign(Paint.Align.RIGHT);
-        canvas.drawText(recap.date, 1384, 174, paint);
-        paint.setColor(GOLD);
-        canvas.drawText("Total poin", 1340, 270, paint);
-        paint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText("Peringkat akhir", 88, 270, paint);
-        for (int i = 0; i < recap.standings.length; i++) {
-            int p = recap.standings[i];
-            int top = 294 + i * 66;
-            boolean first = recap.ranks[p] == 1;
-            paint.setColor(first ? GOLD : 0xff135644);
-            canvas.drawRoundRect(40, top, 1400, top + 60, 14, 14, paint);
+        canvas.drawText("Peringkat berdasarkan total poin", M, y, paint);
+        y += 24;
+        for (int p : model.standings) {
+            y += 60;
+            boolean first = model.ranks[p] == 1;
+            paint.setColor(first ? 0xffc9a24b : PANEL);
+            canvas.drawRoundRect(M, y - 44, W - M, y + 10, 12, 12, paint);
             paint.setColor(first ? INK : IVORY);
+            paint.setTextSize(34);
             paint.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText(recap.ranks[p] + ".", 88, top + 43, paint);
-            canvas.drawText(recap.names[p], 200, top + 43, paint);
+            canvas.drawText(model.ranks[p] + ". " + model.names[p], M + 22, y - 6, paint);
             paint.setTextAlign(Paint.Align.RIGHT);
-            canvas.drawText(TableRecap.signed(recap.totals[p]), 1340, top + 43, paint);
+            canvas.drawText(TableRecap.signed(model.totals[p]), W - M - 22, y - 6, paint);
         }
-        canvas.translate(0, rankingHeight);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setColor(0xff226450);
-        canvas.drawRoundRect(40, 224, 1400, 322, 18, 18, paint);
-        paint.setColor(IVORY);
-        canvas.drawText("Ronde", 144, 285, paint);
-        for (int p = 0; p < recap.names.length; p++) {
-            String name = recap.names[p];
+        paint.setTextAlign(Paint.Align.LEFT);
+        y += 76;
+        paint.setColor(GOLD);
+        paint.setTextSize(36);
+        canvas.drawText("Rekap per ronde", M, y, paint);
+        y += 24;
+        int cols = model.totalRounds + 2;
+        float nameW = Math.min(280, width * .3f);
+        float colW = (width - nameW) / (cols - 1);
+        paint.setTextSize(cols > 8 ? 24 : 28);
+        y += 54;
+        tableRow(canvas, paint, model, null, y, M, W, nameW, colW);
+        for (int p : model.standings) {
+            y += 54;
+            tableRow(canvas, paint, model, p, y, M, W, nameW, colW);
+        }
+        if (!details.isEmpty()) {
+            y += 76;
+            paint.setColor(GOLD);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setTextSize(36);
-            paint.setTextSize(36 * Math.min(1, 214 / paint.measureText(name)));
-            canvas.drawText(name, 358 + 230 * p, 285, paint);
-        }
-        paint.setTextSize(42);
-        for (int r = 0; r <= recap.scores.length; r++) {
-            boolean total = r == recap.scores.length;
-            int y = 330 + r * 102;
-            paint.setColor(total ? GOLD : r % 2 == 0 ? IVORY : 0xffd9eee5);
-            canvas.drawRoundRect(40, y, 1400, y + 94, 16, 16, paint);
-            paint.setColor(INK);
-            canvas.drawText(total ? "Total" : Integer.toString(r + 1), 144, y + 62, paint);
-            for (int p = 0; p < recap.names.length; p++) {
-                int points = total ? recap.totals[p] : recap.scores[r][p];
-                canvas.drawText(TableRecap.signed(points), 358 + 230 * p, y + 62, paint);
-            }
+            canvas.drawText("Rincian poin ronde " + Math.max(1, model.scores.length), M, y, paint);
+            y += 52;
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setTextSize(28);
+            paint.setColor(0xffe8f2e4);
+            for (String line : details) { canvas.drawText(line, M, y, paint); y += 40; }
         }
         return bitmap;
+    }
+
+    private static void tableRow(Canvas canvas, Paint paint, ResultImage model, Integer player,
+                                 int y, int M, int W, float nameW, float colW) {
+        boolean head = player == null;
+        paint.setColor(head ? 0xff061d20 : PANEL);
+        canvas.drawRect(M, y - 40, W - M, y + 14, paint);
+        paint.setTypeface(Typeface.DEFAULT_BOLD);
+        paint.setTextAlign(Paint.Align.LEFT);
+        paint.setColor(head ? GOLD : IVORY);
+        canvas.drawText(head ? "Pemain" : model.names[player], M + 16, y, paint);
+        paint.setTextAlign(Paint.Align.RIGHT);
+        for (int r = 0; r <= model.totalRounds; r++) {
+            boolean total = r == model.totalRounds;
+            String text = head ? (total ? "Total" : "Ronde " + (r + 1))
+                    : total ? TableRecap.signed(model.totals[player])
+                    : r < model.scores.length ? TableRecap.signed(model.scores[r][player]) : "—";
+            paint.setColor(head || total ? GOLD : IVORY);
+            canvas.drawText(text, M + nameW + colW * (r + 1) - 14, y, paint);
+        }
+        paint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void export(int type) {
@@ -125,9 +203,11 @@ public final class RecapActivity extends Activity {
             write(type, null);
             return;
         }
+        String name = model.fileName();
+        if (type == JPEG) name = name.replace(".png", ".jpg");
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(type == PNG ? "image/png" : "image/jpeg")
-                .putExtra(Intent.EXTRA_TITLE, "SONG-LENG" + (type == PNG ? ".png" : ".jpg"));
+                .putExtra(Intent.EXTRA_TITLE, name);
         try {
             startActivityForResult(intent, type);
         } catch (ActivityNotFoundException e) {
@@ -152,7 +232,7 @@ public final class RecapActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (sharing) share(uri, type);
-                    else message("Rekap tersimpan.");
+                    else message("Gambar hasil tersimpan.");
                 });
             } catch (IOException | SecurityException e) {
                 runOnUiThread(() -> message("Gagal menyimpan gambar. Coba lagi."));
@@ -164,10 +244,12 @@ public final class RecapActivity extends Activity {
 
     private void share(Uri uri, int type) {
         Intent intent = new Intent(Intent.ACTION_SEND).setType(type == PNG ? "image/png" : "image/jpeg")
-                .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.setClipData(ClipData.newRawUri("Rekap SONG LENG", uri));
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .putExtra(Intent.EXTRA_TEXT, model.summary())
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(ClipData.newRawUri("Hasil SONG LENG", uri));
         try {
-            startActivity(Intent.createChooser(intent, "Bagikan rekap"));
+            startActivity(Intent.createChooser(intent, "Bagikan hasil"));
         } catch (ActivityNotFoundException e) {
             message("Tidak ada aplikasi untuk berbagi.");
         }

@@ -489,6 +489,32 @@ final class Game implements Serializable {
             return "Open seri baru maksimal 5 kartu sekali turun. Pilih 3–5 kartu, atau ketuk seri di meja untuk menyambung selebihnya.";
         if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau pilih baris untuk menyambung."
                 : "Buka dengan 3+ kartu berurutan satu lambang.";
+        // Screenshot 28 Dec 2026 14:04 WIB: 7♠ 7♠ 7♣ ★ A♠★ selected,
+        // Turunkan dead with only generic guidance. The legal pok inside
+        // that selection is 7♠+7♣+one joker (pok needs different suits;
+        // the duplicate 7♠ and second joker must be released). Point at
+        // the legal subset instead of leaving a dead button unexplained.
+        Move subset = null;
+        for (Move move : options) {
+            if (move.openingSong() || move.cards.size() >= cards.size()) continue;
+            List<Integer> rest = new ArrayList<>(cards);
+            boolean inside = true;
+            for (Integer card : move.cards) inside &= rest.remove(card);
+            if (!inside) continue;
+            if (subset == null || move.cards.size() > subset.cards.size()
+                    || (move.cards.size() == subset.cards.size()
+                        && subset.target >= 0 && move.target < 0)) subset = move;
+        }
+        if (subset != null) {
+            if (subset.target < 0)
+                return (subset.group.run ? "Seri" : "Pok") + " bisa turun: pilih "
+                        + subset.group.label() + " saja, lepas kartu lain yang terpilih.";
+            StringBuilder played = new StringBuilder();
+            for (int card : subset.cards)
+                played.append(played.length() == 0 ? "" : " ").append(face(card));
+            return "Sambung kelompok " + (subset.target + 1) + " bisa: pilih "
+                    + played + " saja, lepas kartu lain yang terpilih.";
+        }
         if (Collections.frequency(cards, JOKER) + Collections.frequency(cards, WILD_ACE) > 1)
             return "Kelompok baru maksimal satu joker. Pilih baris untuk menyambung.";
         for (int card : cards) {

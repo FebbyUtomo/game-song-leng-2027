@@ -262,6 +262,7 @@ public final class WebServer {
     private final class Table {
         final String id = UUID.randomUUID().toString();
         volatile long lastSeen = System.currentTimeMillis();
+        long startedAt, roundStartedAt, finishedAt;
         State state = new State();
         volatile Broadcast broadcast;
         int chatRevision;
@@ -335,6 +336,10 @@ public final class WebServer {
         }
 
         void deal() {
+            long now = System.currentTimeMillis();
+            if (startedAt == 0) startedAt = now;
+            roundStartedAt = now;
+            finishedAt = 0;
             state.game = new Game(random, state.names, state.scores.length + 1);
             state.revision++;
         }
@@ -347,6 +352,7 @@ public final class WebServer {
             game.play(index == -1 ? null : moves.get(index));
             while (!game.over && game.turn != state.seat) game.play(Game.hint(game.moves()));
             if (game.over) {
+                finishedAt = System.currentTimeMillis();
                 int[] row = new int[SEATS];
                 for (int i = 0; i < SEATS; i++) row[i] = game.points(i);
                 state.scores = Arrays.copyOf(state.scores, state.scores.length + 1);
@@ -367,6 +373,11 @@ public final class WebServer {
             data.put("round", s.roundNumber());
             data.put("rounds", s.rounds);
             data.put("finished", s.finished());
+            // Result-image timing (epoch ms). PvP times come from the room
+            // server; solo times are recorded here. 0 = old server.
+            data.put("startedAt", s.code.isEmpty() ? startedAt : s.startedAt);
+            data.put("roundStartedAt", s.code.isEmpty() ? roundStartedAt : s.roundStartedAt);
+            data.put("finishedAt", s.code.isEmpty() ? finishedAt : s.finishedAt);
             if (!s.code.isEmpty()) {
                 data.put("chats", chats);
                 data.put("chatRevision", chatRevision);
@@ -404,6 +415,7 @@ public final class WebServer {
                     List<Game.Move> options = g.moves();
                     data.put("hint", options.indexOf(Game.hint(options)));
                     data.put("moves", options.stream().map(m -> Map.of("cards", m.cards, "target", m.target,
+                            "kind", m.target < 0 ? (m.group.run ? "seri" : "pok") : "sambung",
                             "joker", jokerPlacement(g, m), "label", m.target < 0 ? m.groups.stream().map(Game.Group::label)
                             .collect(Collectors.joining(" / ")) : m.extended.label())).toList());
                 }

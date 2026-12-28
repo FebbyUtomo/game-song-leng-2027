@@ -108,6 +108,14 @@ final class ResultLog {
         RecapActivity.open(activity, result, false);
     }
 
+    static void saveResultImage(Activity activity, ResultImage model) {
+        RecapActivity.openImage(activity, model, false);
+    }
+
+    static void shareResultImage(Activity activity, ResultImage model) {
+        RecapActivity.openImage(activity, model, true);
+    }
+
     static void share(Activity activity, String result) {
         if (TableRecap.isTable(result)) {
             RecapActivity.open(activity, result, true);

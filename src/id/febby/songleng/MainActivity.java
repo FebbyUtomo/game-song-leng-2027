@@ -56,6 +56,8 @@ public class MainActivity extends Activity {
     private boolean rankOrder;
     private final Set<String> peekedStacks = new HashSet<>();
     private int target = -1;
+    private long soloStartedAt, soloFinishedAt;
+    private String soloFinishedMatch;
     private int lastExtension = -1;
     private final Runnable bot = () -> {
         game.play(hint(game.moves()));
@@ -294,6 +296,9 @@ public class MainActivity extends Activity {
     }
 
     private void begin(String[] names) {
+        soloStartedAt = System.currentTimeMillis();
+        soloFinishedAt = 0;
+        soloFinishedMatch = null;
         game = new Game(new SecureRandom(), names);
         android.content.SharedPreferences.Editor prefs = getPreferences(MODE_PRIVATE).edit();
         for (int i = 0; i < PLAYERS; i++) prefs.putString("name" + i, game.name(i));
@@ -848,19 +853,60 @@ public class MainActivity extends Activity {
         return cell;
     }
 
+    // Result image data: ranking/recap/details plus room detail, play
+    // time and duration (BangBoss, 28 Dec 2026). PvP timing comes from
+    // the room server; solo timing is recorded on this device.
+    private ResultImage resultImageModel() {
+        RoomApi.State table = room == null ? null : room.state;
+        String[] names = new String[PLAYERS];
+        for (int p = 0; p < PLAYERS; p++) names[p] = game.name(p);
+        int[][] scores;
+        int totalRounds;
+        if (table != null && table.scores.length > 0) {
+            scores = table.scores;
+            totalRounds = table.rounds;
+        } else {
+            int[] row = new int[PLAYERS];
+            for (int p = 0; p < PLAYERS; p++) row[p] = game.hasPoints(p) ? game.points(p) : 0;
+            scores = new int[][]{row};
+            totalRounds = table != null ? table.rounds : 1;
+        }
+        String[] details = new String[PLAYERS];
+        for (int p = 0; p < PLAYERS; p++)
+            details[p] = game.hasPoints(p) ? game.pointDetails(p) : "poin tidak tersedia";
+        boolean finished = table == null || table.finished();
+        String title = finished ? "Peringkat akhir"
+                : "Hasil ronde " + table.roundNumber();
+        if (table != null)
+            return new ResultImage(title, game.result(),
+                    ResultImage.roomDetail(table.code, names),
+                    table.startedAt, table.roundStartedAt,
+                    table.finishedAt > 0 ? table.finishedAt : System.currentTimeMillis(),
+                    names, scores, totalRounds, details);
+        if (!game.matchId.equals(soloFinishedMatch)) {
+            soloFinishedMatch = game.matchId;
+            soloFinishedAt = System.currentTimeMillis();
+        }
+        return new ResultImage(title, game.result(),
+                ResultImage.roomDetail("", names),
+                soloStartedAt, soloStartedAt, soloFinishedAt,
+                names, scores, totalRounds, details);
+    }
+
     private void finishScreen() {
         String result = ResultLog.save(this, game, room != null);
         RoomApi.State table = room == null ? null : room.state;
         boolean finalRound = table != null && table.rounds > 1 && table.finished();
+        ResultImage imageModel = resultImageModel();
+        LinearLayout images = row(55);
+        button(images, "Simpan gambar", false, 1, () -> ResultLog.saveResultImage(this, imageModel));
+        button(images, "Bagikan", true, 1, () -> ResultLog.shareResultImage(this, imageModel));
         if (table != null && table.rounds > 1) {
             if (finalRound) {
                 String recap = ResultLog.saveTable(this, table.tableId, table.names, table.scores);
                 TableRecap standings = new TableRecap(recap);
                 screen.addView(label(standings.championTitle(), 26, GOLD), FILL, AUTO);
                 screen.addView(label(standings.summary(), 15, IVORY), FILL, AUTO);
-                LinearLayout images = row(55);
-                button(images, "Simpan gambar", false, 1, () -> ResultLog.saveImage(this, recap));
-                button(images, "Bagikan rekap", true, 1, () -> ResultLog.share(this, recap));
             } else {
                 screen.addView(label("RONDE " + table.roundNumber() + " / " + table.rounds, 16, MINT), FILL, AUTO);
                 screen.addView(label(room.offline ? "Menyambungkan kembali…" :
@@ -906,7 +952,7 @@ public class MainActivity extends Activity {
         }
         if (table != null && !table.finished()) return;
         LinearLayout actions = row(55);
-        button(actions, finalRound ? "Bagikan ronde terakhir" : "Bagikan", false, 1, () -> ResultLog.share(this, result));
+        button(actions, "Bagikan teks", false, 1, () -> ResultLog.share(this, result));
         if (room == null) button(actions, "Main lagi", true, 1, this::start);
         button(row(50), "Kembali ke awal", false, 1, this::exitRoom);
     }

@@ -89,9 +89,9 @@ Saat melawan komputer, **Peringkat akhir** muncul sebelum rekap kartu di layar h
 
 Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat ini. Pilih entri untuk melihat waktu, pemenang atau seri, putaran, jumlah kartu tersisa, total poin dan rinciannya untuk kelima pemain. Log lama tetap bisa dibaca tanpa rincian baru.
 
-Ketuk **Bagikan** di layar akhir atau detail log, lalu pilih aplikasi dan penerima. Teks menyertakan nama pemain, hasil, dan rincian poin kartu yang tersisa jika tersedia. Tidak ada publikasi otomatis.
+Di setiap layar hasil (web PvP, Lawan komputer, dan Android) ada tombol **Simpan gambar** dan **Bagikan**. Gambar PNG-nya berisi peringkat, tabel Rekap per ronde, rincian poin ronde terakhir, detail room (mode, kode ruang PvP, host, pemain), waktu mulai–selesai, dan durasi permainan. Web mengunduh PNG; Bagikan memakai share sheet berkas bila peramban mendukung, selain itu PNG diunduh dan ringkasan teks tersalin. Android membuka pratinjau lalu **Simpan PNG/JPEG** lewat pemilih berkas sistem atau **Bagikan PNG/JPEG** ke aplikasi lain. Gambar hasil PvP memuat kode ruang, jadi bagikan hanya ke orang yang boleh tahu kodenya; token kursi tidak pernah ikut. Tidak ada publikasi otomatis.
 
-Untuk meja daring yang selesai, **Rekap akhir** berisi nama, poin per ronde dan total tiap pemain selama 3–10 ronde. Dari Log, pilih **Simpan** untuk memilih lokasi berkas atau **Bagikan** untuk memilih aplikasi. Periksa pratinjau lalu pilih **PNG** atau **JPEG**. Gambar tidak memuat nomor ruang atau isi kartu.
+Untuk meja daring yang selesai, **Rekap akhir** berisi nama, poin per ronde dan total tiap pemain selama 3–10 ronde. Dari Log, pilih **Simpan** untuk memilih lokasi berkas atau **Bagikan** untuk memilih aplikasi. Periksa pratinjau lalu pilih **PNG** atau **JPEG**. Gambar rekap lama dari Log tidak memuat nomor ruang atau isi kartu; gambar hasil dari layar hasil memuat kode ruang sesuai detail di atas, tanpa isi kartu tangan.
 
 Di layar akhir, Log, dan gambar, peringkat tampil di atas rincian ronde. Total poin tertinggi menempati posisi pertama. Total yang sama berbagi peringkat, misalnya 1, 1, 3, 4, 5.
 
@@ -125,7 +125,7 @@ Pemain web di ruang online bisa **ngobrol (chat)** dengan pemain lain di ruang y
 
 Untuk meja lima APK v1.10-uji3 tanpa pemain web, gunakan RoomServer baru di atas pada alamat yang sama untuk semua klien. Server lama belum menyediakan akses penonton; web hanya dapat menampilkan data publik dari pemain yang aktif di proses web yang sama (maksimal 30 detik sejak pembaruan terakhir).
 
-Tetap buka tab selama bermain. ID sesi disimpan di tab; sesi lokal hilang setelah satu jam tidak aktif atau saat server web dimulai ulang. Log 20 hasil terakhir disimpan di peramban jika penyimpanan diizinkan; pilih **Simpan PNG** di akhir untuk membagikan rekap. Jangan pakai nama sensitif di perangkat bersama.
+Tetap buka tab selama bermain. ID sesi disimpan di tab; sesi lokal hilang setelah satu jam tidak aktif atau saat server web dimulai ulang. Log 20 hasil terakhir disimpan di peramban jika penyimpanan diizinkan; pilih **Simpan gambar**/**Bagikan** di layar hasil untuk gambar rekap. Jangan pakai nama sensitif di perangkat bersama.
 
 Uji tanpa menghubungi Render, setelah kompilasi di atas:
 

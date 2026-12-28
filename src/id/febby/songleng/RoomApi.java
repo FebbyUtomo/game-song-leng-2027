@@ -36,6 +36,7 @@ final class RoomApi {
         String tableId;
         int rounds = 1;
         int[][] scores = new int[0][SEATS];
+        long startedAt, roundStartedAt, finishedAt; // epoch ms, 0 = server lama
 
         boolean finished() {
             return game != null && game.over && (rounds == 1 || scores.length == rounds);
@@ -117,6 +118,12 @@ final class RoomApi {
         }
         // Older servers end the response after scores. Move indices must agree.
         if (state.game != null) state.game.expandedExtensions = in.read() == EXTENSION_RULES;
+        // Result-image timing appended by newer servers (marker byte 1).
+        if (in.read() == 1) {
+            state.startedAt = in.readLong();
+            state.roundStartedAt = in.readLong();
+            state.finishedAt = in.readLong();
+        }
         return state;
     }
 

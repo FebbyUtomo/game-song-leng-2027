@@ -418,8 +418,35 @@ function matchesFor(moves, hand, selectedIndexes, targetGroup) {
   if (targetGroup < 0 || !same.some(m => m.target === targetGroup)) return same;
   return same.filter(m => m.target < 0 || m.target === targetGroup);
 }
+// Legal subset inside an invalid selection (screenshot 28 Dec 2026
+// 14:04 WIB: 7♠ 7♠ 7♣ ★ A♠★ selected, Turunkan dead). The pok that
+// can drop is 7♠+7♣+one joker; guidance must name it, not go generic.
+function subsetMoveFor(moves, selectedCards) {
+  let best = null;
+  for (const move of moves || []) {
+    if (move.cards.length >= selectedCards.length) continue;
+    const rest = [...selectedCards];
+    let inside = true;
+    for (const card of move.cards) {
+      const at = rest.indexOf(card);
+      if (at < 0) { inside = false; break; }
+      rest.splice(at, 1);
+    }
+    if (!inside) continue;
+    if (!best || move.cards.length > best.cards.length
+        || (move.cards.length === best.cards.length
+            && best.target >= 0 && move.target < 0)) best = move;
+  }
+  if (!best) return '';
+  if (best.target < 0)
+    return (best.kind === 'pok' ? 'Pok' : 'Seri') + ' bisa turun: pilih '
+      + best.label + ' saja, lepas kartu lain yang terpilih.';
+  return 'Sambung kelompok ' + (best.target + 1)
+    + ' bisa: lepas kartu lain yang terpilih, sisakan yang cocok.';
+}
 function guidanceFor(state) {
-  const {valid, targetGroup, selectedCount, opened} = state;
+  const {valid, targetGroup, selectedCount, opened, subset} = state;
+  if (!valid.length && subset) return subset;
   const extensions = [...new Set(valid.filter(m => m.target >= 0).map(m => m.target))];
   const fresh = valid.filter(m => m.target < 0);
   if (valid.length && extensions.length && targetGroup >= 0 && !extensions.includes(targetGroup))
@@ -499,7 +526,9 @@ function update() {
     $('play').textContent = valid.length && valid.every(move => move.target >= 0) ? 'Sambung' : 'Turunkan';
     const placements = [...new Set(valid.map(move => move.joker).filter(Boolean))];
     text = guidanceFor({valid, targetGroup: target,
-      selectedCount: selected.size, opened: table.opened});
+      selectedCount: selected.size, opened: table.opened,
+      subset: valid.length ? '' : subsetMoveFor(table.moves,
+        [...selected].map(i => table.hand[i]))});
     if (placements.length > 1 && focus >= 0 && valid.length)
       text += ' Joker bisa menjadi ' + placements.join(' atau ') + '.';
   }
@@ -598,6 +627,211 @@ function nextFirstPlayer(scores) {
   }
   return first;
 }
+
+// Result image (BangBoss, 28 Dec 2026): Simpan gambar / Bagikan on the
+// result screen render a PNG from result data — ranking, per-round
+// recap, last-round point details, plus room detail, play time and
+// duration. Timing is recorded by the server (room server for PvP,
+// web server for solo); 0 means an old server, labelled honestly.
+// The image never carries a seat token.
+function formatDuration(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds % 3600 / 60);
+  const rest = seconds % 60;
+  if (hours) return hours + ' j ' + String(minutes).padStart(2, '0') + ' mnt';
+  if (minutes) return minutes + ' mnt ' + String(rest).padStart(2, '0') + ' dtk';
+  return rest + ' dtk';
+}
+function formatDateTimeID(ms) {
+  return new Intl.DateTimeFormat('id-ID', {day:'numeric', month:'short', year:'numeric',
+    hour:'2-digit', minute:'2-digit', hour12:false, timeZoneName:'short'})
+    .format(new Date(ms)).replace(' pukul ', ', ').replace('.', ':');
+}
+function resultImageModel(t, now) {
+  const title = t.finished ? 'Peringkat akhir' : 'Hasil ronde ' + t.round;
+  const roomDetail = t.code
+    ? 'PvP · Ruang ' + t.code + ' · Host: ' + t.names[0] + ' · Pemain: ' + t.names.join(', ')
+    : 'Lawan komputer · ' + t.names[0] + ' vs ' + t.names.slice(1).join(', ');
+  const startedAt = t.startedAt || 0, roundStartedAt = t.roundStartedAt || 0;
+  const finishedAt = t.finishedAt || now;
+  const timeLine = startedAt
+    ? 'Mulai ' + formatDateTimeID(startedAt) + ' · Selesai ' + formatDateTimeID(finishedAt)
+    : 'Selesai ' + formatDateTimeID(finishedAt);
+  const durationLine = startedAt && finishedAt >= startedAt
+    ? 'Durasi permainan: ' + formatDuration(finishedAt - startedAt)
+    : roundStartedAt && finishedAt >= roundStartedAt
+      ? 'Durasi ronde ini: ' + formatDuration(finishedAt - roundStartedAt)
+      : 'Durasi: tidak tercatat (sesi lama)';
+  let rank;
+  const ranking = t.names.map((name, i) => ({name, i,
+      total: t.scores.reduce((sum, row) => sum + row[i], 0)}))
+    .sort((a, b) => b.total - a.total || a.i - b.i)
+    .map((row, i, all) => {
+      if (!i || row.total !== all[i - 1].total) rank = i + 1;
+      return {rank, name: row.name, total: row.total};
+    });
+  const recap = recapTable(t.names, t.scores, t.rounds);
+  const details = (t.details || []).map((detail, i) => t.names[i] + ': ' + detail);
+  const stamp = new Date(finishedAt);
+  const pad = n => String(n).padStart(2, '0');
+  const fileName = 'song-leng-hasil-' + (t.finished ? 'akhir' : 'ronde-' + t.round) + '-'
+    + stamp.getFullYear() + pad(stamp.getMonth() + 1) + pad(stamp.getDate())
+    + '-' + pad(stamp.getHours()) + pad(stamp.getMinutes()) + '.png';
+  const summary = ['SONG LENG · ' + title, t.result, roomDetail, timeLine, durationLine, '',
+    'Peringkat berdasarkan total poin',
+    ...ranking.map(row => row.rank + '. ' + row.name + '   ' + row.total), '',
+    'Rekap per ronde',
+    ...recap.rows.map(row => row.name + ': ' + row.cells.join(' · ') + ' · Total ' + row.total),
+    '', 'Rincian poin ronde ' + t.round, ...details].join('\n');
+  return {title, result: t.result, roomDetail, timeLine, durationLine,
+    meta: [roomDetail, timeLine, durationLine], ranking, recap, details,
+    round: t.round, fileName, summary};
+}
+function drawResultImage(model) {
+  const W = 1080, M = 56, width = W - 2 * M;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const wrap = (text, font, max) => {
+    ctx.font = font;
+    const lines = [];
+    let line = '';
+    for (const word of String(text).split(/\s+/)) {
+      if (line && ctx.measureText(line + ' ' + word).width > max) {
+        lines.push(line);
+        line = word;
+      } else line = line ? line + ' ' + word : word;
+    }
+    if (line) lines.push(line);
+    return lines;
+  };
+  const metaFont = '30px system-ui', detailFont = '28px system-ui';
+  const metaLines = model.meta.flatMap(line => wrap(line, metaFont, width));
+  const detailLines = model.details.flatMap(line => wrap(line, detailFont, width));
+  const recapRows = model.recap.rows.length + 1;
+  canvas.width = W;
+  canvas.height = 300 + metaLines.length * 42 + 70 + model.ranking.length * 60
+    + 80 + recapRows * 54 + 80 + detailLines.length * 40 + 70;
+  const H = canvas.height;
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#0d3b2e');
+  grad.addColorStop(1, '#06231c');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#c9a24b';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(18, 18, W - 36, H - 36);
+  let y = 104;
+  ctx.fillStyle = '#ffda89';
+  ctx.font = 'bold 58px Georgia, serif';
+  ctx.fillText('♠ SONG LENG', M, y);
+  y += 76;
+  ctx.fillStyle = '#fffaf0';
+  ctx.font = 'bold 46px Georgia, serif';
+  ctx.fillText(model.title, M, y);
+  y += 56;
+  ctx.font = '34px system-ui';
+  ctx.fillStyle = '#a2debf';
+  ctx.fillText(model.result, M, y);
+  y += 58;
+  ctx.font = metaFont;
+  ctx.fillStyle = '#e8f2e4';
+  for (const line of metaLines) { ctx.fillText(line, M, y); y += 42; }
+  y += 28;
+  ctx.fillStyle = '#ffda89';
+  ctx.font = 'bold 36px system-ui';
+  ctx.fillText('Peringkat berdasarkan total poin', M, y);
+  y += 24;
+  for (const row of model.ranking) {
+    y += 60;
+    ctx.fillStyle = row.rank === 1 ? '#c9a24b' : 'rgba(255,255,255,.08)';
+    ctx.beginPath();
+    ctx.roundRect(M, y - 44, width, 54, 12);
+    ctx.fill();
+    ctx.fillStyle = row.rank === 1 ? '#06231c' : '#fffaf0';
+    ctx.font = 'bold 34px system-ui';
+    ctx.fillText(row.rank + '. ' + row.name, M + 22, y - 6);
+    ctx.textAlign = 'right';
+    ctx.fillText(String(row.total), W - M - 22, y - 6);
+    ctx.textAlign = 'left';
+  }
+  y += 76;
+  ctx.fillStyle = '#ffda89';
+  ctx.font = 'bold 36px system-ui';
+  ctx.fillText('Rekap per ronde', M, y);
+  y += 24;
+  const cols = model.recap.headers.length;
+  const nameW = Math.min(280, width * .3);
+  const colW = (width - nameW) / (cols - 1);
+  const cell = (text, x, yy, align, color, bold) => {
+    ctx.fillStyle = color;
+    ctx.font = (bold ? 'bold ' : '') + (cols > 8 ? '24px' : '28px') + ' system-ui';
+    ctx.textAlign = align;
+    ctx.fillText(text, x, yy, align === 'left' ? nameW - 16 : colW - 10);
+    ctx.textAlign = 'left';
+  };
+  const tableRow = (cells, yy, head, total) => {
+    ctx.fillStyle = head ? '#061d20' : total ? 'rgba(201,162,75,.18)' : 'rgba(255,255,255,.05)';
+    ctx.fillRect(M, yy - 40, width, 54);
+    cells.forEach((text, i) => {
+      const last = i === cells.length - 1;
+      cell(text, i === 0 ? M + 16 : M + nameW + colW * i - 14, yy,
+        i === 0 ? 'left' : 'right',
+        head || last ? '#ffda89' : '#fffaf0', head || last || i === 0);
+    });
+  };
+  y += 54;
+  tableRow(model.recap.headers, y, true, false);
+  for (const row of model.recap.rows) {
+    y += 54;
+    tableRow([row.name, ...row.cells, row.total], y, false, false);
+  }
+  y += 76;
+  ctx.fillStyle = '#ffda89';
+  ctx.font = 'bold 36px system-ui';
+  ctx.fillText('Rincian poin ronde ' + model.round, M, y);
+  y += 52;
+  ctx.font = detailFont;
+  ctx.fillStyle = '#e8f2e4';
+  for (const line of detailLines) { ctx.fillText(line, M, y); y += 40; }
+  return canvas;
+}
+function resultImageBlob(model) {
+  return new Promise((resolve, reject) =>
+    drawResultImage(model).toBlob(blob => blob ? resolve(blob) : reject(Error()), 'image/png'));
+}
+async function saveResultImage(model) {
+  try {
+    const blob = await resultImageBlob(model);
+    const link = element('a');
+    link.download = model.fileName;
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    notice('Gambar hasil tersimpan: ' + model.fileName);
+  } catch {
+    notice('Gagal membuat gambar hasil. Coba lagi.');
+  }
+}
+async function shareResultImage(model) {
+  try {
+    const blob = await resultImageBlob(model);
+    const file = new File([blob], model.fileName, {type:'image/png'});
+    if (navigator.canShare?.({files:[file]})) {
+      await navigator.share({title:'SONG LENG · ' + model.title,
+        text:model.summary, files:[file]});
+      return;
+    }
+    // No file share here: download the PNG and copy the text summary.
+    await saveResultImage(model);
+    const copied = await copyText(model.summary);
+    notice('Browser ini tidak bisa membagikan berkas gambar. PNG diunduh'
+      + (copied ? ' dan ringkasan hasil tersalin.' : '.'));
+  } catch (error) {
+    if (error?.name !== 'AbortError') notice('Gagal membagikan gambar hasil. Coba Simpan gambar.');
+  }
+}
+
 function results() {
   const t = table;
   const panel = element('div', null, 'panel center');
@@ -637,6 +871,11 @@ function results() {
       ' turun pertama (poin tertinggi ronde ini).', 'next-first'));
   }
   panel.append(details);
+  const imageModel = resultImageModel(t, Date.now());
+  const imageActions = element('div', null, 'actions');
+  imageActions.append(button('Simpan gambar', () => saveResultImage(imageModel)),
+    button('Bagikan', () => shareResultImage(imageModel)));
+  panel.append(imageActions);
   const actions = element('div', null, 'actions');
   if (t.finished) {
     const text = [...lines, '', ...recap].join('\n');
@@ -645,29 +884,12 @@ function results() {
       const entry = {id:t.match, text, rounds:rounds.map(({number, lines}) => ({number, lines}))};
       storage('localStorage', 'songLog', JSON.stringify([entry, ...log].slice(0,20)));
     }
-    actions.append(button('Simpan PNG', () => saveImage(text)), button('Kembali', home, 'gold'));
+    actions.append(button('Kembali', home, 'gold'));
   } else if (t.code) actions.append(element('p','Ronde berikutnya dimulai otomatis dalam sekitar 15 detik.'));
   else actions.append(button('Ronde berikutnya', () => send('next'), 'gold'));
   panel.append(actions);
   $('desk').append(panel);
   if (t.code) $('desk').append(chatPanel(t));
-}
-function saveImage(text) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1360;
-  canvas.height = 940;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#092729';
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.font = 'bold 34px system-ui';
-  text.split('\n').forEach((line,i) => {
-    ctx.fillStyle = i === 0 || line === 'Rekap per ronde' ? '#ffda89' : '#fffaf0';
-    ctx.fillText(line,50,70+i*58,1260);
-  });
-  const link = element('a');
-  link.download = 'song-leng.png';
-  link.href = canvas.toDataURL();
-  link.click();
 }
 // Spectators never receive or use a player session.
 let watching;

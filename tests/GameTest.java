@@ -842,6 +842,41 @@ public class GameTest {
         check(game.moves().isEmpty());
     }
 
+
+    // BangBoss 28 Dec 2026 14:04 WIB, Lawan komputer Ronde 2/3:
+    // "kartu 7 harusnya bisa POK tapi ga bisa turun". Meja: 5♥6♥7♥,
+    // J♥Q♥K♥, A♥2♥3♥4♥5♥, ★7♠8♠9♠10♠, 3♠4♠★5♠6♠. Tangan 17 kartu
+    // termasuk 7♠ 7♠ 7♣ ★ A♠★ yang terpilih semua (5 kartu), tombol
+    // Turunkan mati. Pok sahnya 7♠+7♣+satu joker (lambang harus beda,
+    // jadi 7♠ dobel bukan pok); guidance wajib menunjuk subset itu.
+    private static void pokScreenshot1404() {
+        Game game = deal(27, 40, 41, 4, 43, 6, 6, 32, 33, 46, 9, 10, 49, 38, 51, JOKER, WILD_ACE);
+        game.opened[0] = true;
+        game.table.add(new Group(Arrays.asList(17, 18, 19), true, -1));
+        game.table.add(new Group(Arrays.asList(23, 24, 25), true, -1));
+        game.table.add(new Group(Arrays.asList(13, 14, 15, 16, 17), true, -1));
+        Group jokerRun = new Group(Arrays.asList(6, 7, 8, 9), true, -1);
+        jokerRun.jokers.put(6, JOKER);
+        game.table.add(jokerRun);
+        Group jokerRun2 = new Group(Arrays.asList(2, 3, 4, 5), true, -1);
+        jokerRun2.jokers.put(4, JOKER);
+        game.table.add(jokerRun2);
+        Move pok = null;
+        for (Move m : game.moves()) {
+            check(!m.cards.equals(Arrays.asList(6, 6, 32)));
+            if (m.target < 0 && !m.group.run && m.cards.equals(Arrays.asList(6, 32, JOKER))) pok = m;
+        }
+        check(pok != null);
+        check(game.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.equals(Arrays.asList(6, 32, WILD_ACE))));
+        String guide = game.guidance(Arrays.asList(6, 6, 32, JOKER, WILD_ACE), -1, game.moves());
+        check(guide.contains("Pok bisa turun: pilih 7♠") && guide.contains("7♣")
+                && guide.contains("saja, lepas kartu lain"));
+        game.play(pok);
+        check(game.table.size() == 6 && !game.table.get(5).run
+                && game.hands.get(0).size() == 14);
+    }
+
     public static void main(String[] args) {
         String[] names = {" Eka ", "Ayu", "Bima", "Citra", "Dian"};
         Game named = new Game(new Random(2), names);
@@ -870,6 +905,7 @@ public class GameTest {
         pokJoker();
         matikanKartu();
         prioritasPok();
+        pokScreenshot1404();
         seriPenuh();
         penurunPertamaPvp();
         scoring();

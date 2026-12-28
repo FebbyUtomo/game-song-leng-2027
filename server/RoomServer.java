@@ -326,7 +326,7 @@ public final class RoomServer {
                 if (room.game != null && room.game.turn == seat) room.skipDisconnected(now);
                 room.seen[seat] = now;
                 if (action == POLL && room.betweenRounds() && now - room.finishedAt >= BREAK_SECONDS * 1000L)
-                    room.deal();
+                    room.deal(now);
                 room.skipDisconnected(now);
             }
             if (action == LEAVE) {
@@ -339,7 +339,7 @@ public final class RoomServer {
                     throw new Rejected("Hanya pembuat ruang dapat memulai saat lima pemain siap.");
                 for (long last : room.seen)
                     if (now - last > 10000) throw new Rejected("Tunggu semua pemain terhubung.");
-                room.deal();
+                room.deal(now);
             } else if (action == PLAY) {
                 if (room.revision != revision || room.game == null || room.game.over ||
                         room.game.turn != seat) throw new Rejected("Giliran telah berubah.");
@@ -377,6 +377,13 @@ public final class RoomServer {
             for (int[] row : room.scores) for (int points : row) out.writeInt(points);
             out.writeByte(room.expandedExtensions ? EXTENSION_RULES : 0);
         }
+        // Result-image timing (epoch ms): match start, round start, round
+        // finish. Appended after every older field, so old clients that
+        // stop reading earlier are unaffected; 0 means not started yet.
+        out.writeByte(1);
+        out.writeLong(room.startedAt);
+        out.writeLong(room.roundStartedAt);
+        out.writeLong(room.finishedAt);
     }
 
     private static final class Room {
@@ -392,7 +399,7 @@ public final class RoomServer {
         int chatRevision;
         int firstPlayer;
         int revision = 1;
-        long finishedAt;
+        long startedAt, roundStartedAt, finishedAt;
         Game game;
 
         Room(String address, String host, long now, int rounds, boolean expandedExtensions) {
@@ -424,13 +431,16 @@ public final class RoomServer {
 
         private static final long TIMEOUT = 120_000L;
 
-        void deal() {
+        void deal(long now) {
             // PvP: round 1 is opened by the host (seat 0); every later
             // round is opened by the previous round's highest scorer
             // (BangBoss, 28 Dec 2026). Solo/computer mode never reaches
             // this room server, so it keeps its current first player.
             if (!scores.isEmpty())
                 firstPlayer = Game.nextFirstPlayer(scores.get(scores.size() - 1), firstPlayer);
+            if (startedAt == 0) startedAt = now;
+            roundStartedAt = now;
+            finishedAt = 0;
             game = new Game(RANDOM, names, scores.size() + 1);
             game.turn = firstPlayer;
             game.expandedExtensions = expandedExtensions;

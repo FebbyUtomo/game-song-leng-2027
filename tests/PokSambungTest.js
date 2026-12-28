@@ -19,6 +19,12 @@ const guidanceFor = extract('guidanceFor');
 const stackInfo = extract('stackInfo');
 const recapTable = extract('recapTable');
 const nextFirstPlayer = extract('nextFirstPlayer');
+const subsetMoveFor = extract('subsetMoveFor');
+const formatDuration = extract('formatDuration');
+global.recapTable = recapTable;
+global.formatDuration = formatDuration;
+global.formatDateTimeID = extract('formatDateTimeID');
+const resultImageModel = extract('resultImageModel');
 
 // Tangan screenshot: 7♠=6, 7♥=19, 7♦=45 (indeks 0,1,2), Q♣=40 (indeks 3).
 const hand = [6, 19, 45, 40];
@@ -177,4 +183,37 @@ assert.strictEqual(nextFirstPlayer([[-5, 20, 100, 30, 0]]), 2, 'plus terbesar');
 assert.strictEqual(nextFirstPlayer([[50, 50, 10, 50, 0]]), 0, 'seri: kursi 0 mempertahankan');
 assert.strictEqual(nextFirstPlayer([[-33, -26, -60, -38, -67], [50, 10, 50, 0, -5]]), 2,
   'seri berantai dari penurun pertama ronde sebelumnya');
-console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, dan penurun pertama PvP lulus.');
+
+// Screenshot 14:04 WIB: seleksi 7♠ 7♠ 7♣ ★ A♠★ (6,6,32,52,53) tidak
+// sah sebagai satu langkah, tetapi Pok 7♠+7♣+★ di dalamnya sah dan
+// guidance wajib menunjuknya.
+const pokSubsetMoves = [
+  {cards: [6, 32, 52], target: -1, kind: 'pok', label: '7♠  7♣  ★'},
+  {cards: [6, 32, 53], target: -1, kind: 'pok', label: '7♠  7♣  A♠★'}];
+text = subsetMoveFor(pokSubsetMoves, [6, 6, 32, 52, 53]);
+assert(text.startsWith('Pok bisa turun: pilih 7♠') && text.includes('lepas kartu lain'), text);
+text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 5, opened: true, subset: text});
+assert(text.startsWith('Pok bisa turun'), text);
+assert.strictEqual(subsetMoveFor(pokSubsetMoves, [6, 32, 52]), '');
+// Gambar hasil screenshot 14:02 WIB: Febby -20, Dewi -21, Ayu -23,
+// Bima -30, Citra -41, Ronde 1 dari 3, Lawan komputer.
+const finish = Date.parse('2026-12-28T07:02:00Z');
+const model = resultImageModel({finished: false, round: 1, rounds: 3, code: '',
+  names: recapNames, scores: [[-20, -23, -30, -41, -21]], result: 'Febby menang!',
+  details: ['Q♥ (-10)', '3♣ (-3)', '2♠ (-2)', '5♠ (-5)', 'J♠ (-10)'],
+  startedAt: finish - (12 * 60 + 34) * 1000, roundStartedAt: finish - 754000,
+  finishedAt: finish}, finish);
+assert.strictEqual(model.title, 'Hasil ronde 1');
+assert.strictEqual(model.roomDetail, 'Lawan komputer · Febby vs Ayu, Bima, Citra, Dewi');
+assert.strictEqual(model.durationLine, 'Durasi permainan: 12 mnt 34 dtk');
+assert(model.timeLine.includes('28 Des 2026') && model.timeLine.includes('Selesai'), model.timeLine);
+assert.deepStrictEqual(model.ranking.map(r => r.name), ['Febby', 'Dewi', 'Ayu', 'Bima', 'Citra']);
+assert(model.summary.includes('Rekap per ronde') && model.summary.includes('Citra: -41 · — · — · Total -41'));
+assert(model.fileName.startsWith('song-leng-hasil-ronde-1-20261228-') && model.fileName.endsWith('.png'), model.fileName);
+const pvpModel = resultImageModel({finished: true, round: 3, rounds: 3, code: '12345678',
+  names: recapNames, scores: [[-20, -23, -30, -41, -21]], result: 'Febby menang!',
+  details: [], startedAt: 0, roundStartedAt: 0, finishedAt: finish}, finish);
+assert(pvpModel.roomDetail.includes('PvP · Ruang 12345678 · Host: Febby'));
+assert(pvpModel.durationLine.includes('tidak tercatat'));
+assert.strictEqual(formatDuration(45000), '45 dtk');
+console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, penurun pertama PvP, subset pok, dan gambar hasil lulus.');
