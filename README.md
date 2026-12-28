@@ -53,20 +53,84 @@ Server membatasi pembuatan ruang per IP koneksi langsung (5 per 60 detik, maksim
 
 Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
 
-Ini varian ringkas Leng, bukan aturan baku semua daerah:
+Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https://www.pagat.com/rummy/joker_karo.html) dan [Nisura](https://nisura.blogspot.com/2012/12/cara-bermain-kartu-leng.html).
 
-- Dua dek berisi 108 kartu. Empat joker cetak bergambar Jester Klasik seperti kartu joker asli — dua JOKER WARNA dan dua JOKER HITAM, muka kartunya jester bertopi tiga ujung berlonceng emas, tulisan JOKER tegak di tepi kartu, plus bintang — dan dua As sekop (A♠★, tetap tampil As sekop berbintang) menjadi enam kartu pengganti; kedua varian joker cetak sama-sama wild dan aturan mainnya sama. Lima pemain masing-masing mendapat 20 kartu; delapan kartu disisihkan. Rujukan: [Pagat](https://www.pagat.com/rummy/joker_karo.html) dan [Nisura](https://nisura.blogspot.com/2012/12/cara-bermain-kartu-leng.html).
+### Tujuan & giliran
+
+- 5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.
+- Habiskan kartumu duluan untuk menang ronde.
+- Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.
+- Tidak ada langkah? Pilih **Lewat**. Pemain yang sudah lewat menunggu pembagian berikutnya, meskipun ada sambungan baru.
+- Bila semua sudah lewat, sisa kartu paling sedikit menang; jika sama, seri.
+
+### Pembagian kartu
+
+- Dua dek berisi 108 kartu. Lima pemain masing-masing mendapat 20 kartu; delapan kartu disisihkan.
 - Ronde pertama tiap meja: setiap pemain mendapat satu dari enam kartu pengganti secara acak dan 19 kartu biasa. Satu kartu pengganti dan tujuh kartu biasa tidak dimainkan. Kocok ulang sampai semua punya seri pembuka.
-- Mulai ronde kedua, kocok bebas seluruh 108 kartu tanpa syarat pembuka. Tiap pemain mendapat 20 kartu dengan nol, satu, atau lebih joker. Delapan kartu disisihkan. Satu ronde meja berbeda dari satu putaran giliran. Permainan luring baru selalu dimulai dari ronde pertama.
+- Mulai ronde kedua, kocok bebas seluruh 108 kartu tanpa syarat pembuka. Tiap pemain mendapat 20 kartu dengan nol, satu, atau lebih joker.
+- Satu ronde meja berbeda dari satu putaran giliran. Permainan luring baru selalu dimulai dari ronde pertama.
 - Untuk kocokan bebas independen dan seragam, peluang mengulang satu susunan lengkap tidak lebih besar dari peluang mengulang tangan pemain pertama. Dari C(108,20) pilihan kartu fisik, paling banyak 4²⁰ pilihan menghasilkan wajah kartu yang sama (maksimal empat salinan per wajah). Batas 4²⁰ / C(108,20) lebih kecil dari 1/100.000. Kartu individual bisa berulang.
-- Tiap pemain membuka dengan 3–5 kartu berurutan satu lambang. As bisa rendah atau tinggi, bukan K–A–2. Seri baru boleh memakai maksimal satu joker. Tanda ★ menunjukkan posisi tetap joker.
-- Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan pok (tiga atau empat kartu sama angka berbeda lambang, atau dua kartu sama angka berbeda lambang + satu joker ★/A♠★ yang melengkapinya), atau sambung ke satu baris di meja. Tanpa ambil atau buang.
-- **Sambung seri:** tambahkan maksimal dua kartu satu lambang tanpa celah. Pada 5♥–6♥–7♥, bisa 3♥ dan 4♥ di bawah atau 8♥ dan 9♥ di atas; tidak bisa 4♥ dan 8♥ sekaligus karena sambung hanya di satu ujung dan dua kartu harus urutan di ujung yang sama. Sambung tidak dibatasi lima kartu; seri di meja boleh terus memanjang sampai penuh, yaitu 2–As atau As–K (13 kartu). Seri penuh terkunci, tidak bisa disambung lagi di ujung mana pun (As lain tidak bisa masuk di ujung satunya). Batas lima hanya untuk open seri baru: turunkan 3–5 kartu berurutan sekali turun sebagai baris baru. Seri yang belum penuh tetap tampil terbuka semua kartunya; seri yang sudah penuh tampil ter-flip tutup menjadi satu tumpukan kartu berbadge jumlah dan rentangnya (×13 · 2♦–A♦ atau ×13 · A♥–K♥) di web, Tonton, dan Android; ketuk tumpukan untuk mengintip isinya, ketuk lagi untuk melipat. Joker bisa menyambung ujung bawah atau atas, termasuk jika sudah ada joker. Joker di ujung menempati nilai berikutnya dan mematikan kartu itu (pilihan pemain mau pasang di atas atau di bawah): pada 5♠–6♠–7♠–★(8♠), kartu 8♠ mati dan tidak bisa masuk lagi, sambungan berikutnya cuma 9♠; di bawah, pada ★(4♠)–5♠–6♠–7♠, kartu 4♠ mati dan sambungan bawah berikutnya cuma 3♠.
-- **Sambung senilai:** tambahkan satu joker atau satu kartu senilai, termasuk kartu identik dari dek kedua. Contoh: 7♥ bisa disambung ke 7♥–7♣–7♦. Kartu tunggal yang bisa masuk pok yang sudah turun sekaligus menyambung seri otomatis masuk pok (tidak ditawari pilihan); sambung seri untuk kartu itu hanya bisa bila ditemani kartu urutan pendampingnya, misalnya 4♠+5♠ di bawah seri yang mulai 6♠ atau 5♠+6♠ di atas seri yang berakhir 4♠. Tanpa pok senilai di meja, sambung seri satu kartu tetap boleh. Khusus joker tunggal tidak auto masuk pok: semua pilihan seri yang sah di meja (ujung atas/bawah, termasuk matikan kartu) dan pilihan pok ditampilkan, pemain yang memilih.
+
+### Buka kelompok baru
+
+- **Seri:** 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 kartu sekali turun.
+- As bisa rendah atau tinggi (A-2-3 atau Q-K-A), bukan K–A–2 dan tidak di tengah.
+- **Pok:** 3–4 kartu sama angka, lambang harus berbeda.
+- Pok juga boleh 2 kartu sama angka berbeda lambang + 1 joker ★/A♠★.
+- Seri baru boleh memakai maksimal satu joker. Tanda ★ menunjukkan posisi tetap joker.
+
+### Joker
+
+- Ada 6 kartu pengganti: 2 JOKER WARNA ★ dan 2 JOKER HITAM ☆ bergambar Jester Klasik seperti kartu joker asli, plus 2 As sekop A♠★ yang tetap tampil As sekop berbintang.
+- Kedua varian joker cetak sama-sama wild dan aturan mainnya sama.
+- As hati, keriting, dan wajik adalah As biasa. Hanya As sekop yang menjadi joker.
+- Nilai joker tidak bergeser: 5-6-★ berarti joker = 7, sambungan berikutnya 8.
+- **Matikan kartu:** joker di ujung seri menempati nilai berikutnya dan mematikan kartu itu, pilihan pemain mau pasang di atas atau di bawah.
+- Di atas: 5♠–6♠–7♠–★(8♠) membuat 8♠ mati dan tidak bisa masuk lagi, sambungan berikutnya cuma 9♠.
+- Di bawah: ★(4♠)–5♠–6♠–7♠ membuat 4♠ mati, sambungan bawah berikutnya cuma 3♠.
+
+### Sambung
+
+- Ketuk kelompok di meja untuk menyambung.
+- **Seri:** maksimal 2 kartu satu lambang tanpa celah, di satu ujung saja: atas atau bawah.
+- Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥ di atas 5♥–6♥–7♥. Tidak bisa 4♥ dan 8♥ sekaligus.
+- Sambung tidak dibatasi 5 kartu; seri boleh terus memanjang sampai penuh. Batas 5 hanya untuk open seri baru.
+- **Pok:** tambahkan satu joker atau satu kartu senilai, termasuk kartu identik dari dek kedua. Contoh: 7♥ bisa disambung ke 7♥–7♣–7♦.
+- Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok, tidak ditawari pilihan.
+- Kartu itu baru bisa menyambung seri bila ditemani kartu urutan pendampingnya, mis. 4♠+5♠ di bawah seri yang mulai 6♠ atau 5♠+6♠ di atas seri yang berakhir 4♠.
+- Tanpa Pok senilai di meja, sambung seri satu kartu tetap boleh.
+- Joker tunggal tidak auto masuk Pok: semua pilihan seri yang sah, termasuk matikan kartu, dan pilihan Pok ditampilkan. Pemain yang memilih.
 - Aturan sambung baru berlaku luring dan di ruang multironde yang dibuat dengan aplikasi serta server baru. Meja versi lama tetap memakai aturan satu kartu tanpa duplikat agar semua pemain di satu meja memakai urutan langkah yang sama.
-- Lewat hanya jika tidak ada langkah. Pemain yang sudah lewat menunggu pembagian kartu berikutnya, meskipun ada sambungan baru. Yang habis duluan menang. Bila semua sudah lewat, yang paling sedikit sisanya menang; jika sama, seri.
-- LENG +50 jika kartu terakhir habis lewat Sambung. SONG +100 jika kartu habis dengan seri atau kelompok minimal tiga kartu senilai. SONG awal +150 menggantikan bonus biasa bila semua 20 kartu habis sekaligus pada giliran pertama pemain tersebut. **Petunjuk** memilih seluruh kartu jika bisa dikelompokkan secara sah dengan minimal satu seri pembuka, lalu ketuk **Turunkan**.
-- Semua kartu tersisa mengurangi poin: joker cetak dan As sekop −50, As lainnya serta K, Q, J −10, dan kartu 2–10 sesuai angka. Contoh: ★ + K♠ + 7♠ = −50 − 10 − 7 = −67 poin.
+
+### Seri penuh
+
+- Seri penuh = 2–As atau As–K, total 13 kartu.
+- Seri penuh terkunci, tidak bisa disambung lagi di ujung mana pun. As lain tidak bisa masuk di ujung satunya.
+- Tampil ter-flip tutup menjadi satu tumpukan kartu berbadge jumlah dan rentangnya, mis. ×13 · 2♦–A♦, di web, Tonton, dan Android.
+- Ketuk tumpukan untuk mengintip isinya, ketuk lagi untuk melipat.
+- Seri yang belum penuh tetap tampil terbuka semua kartunya.
+
+### Poin & menang
+
+- Kartu tersisa mengurangi poin: joker cetak dan As sekop −50, As lainnya serta K, Q, J −10, kartu 2–10 sesuai angka.
+- Contoh: ★ + K♠ + 7♠ = −50 − 10 − 7 = −67 poin.
+- Habis dengan sambungan: **LENG +50**.
+- Habis dengan seri atau kelompok minimal tiga kartu senilai: **SONG +100**.
+- Semua 20 kartu habis sekaligus pada giliran pertama: **SONG awal +150**, menggantikan bonus biasa.
+- **Petunjuk** memilih seluruh kartu jika bisa dikelompokkan secara sah dengan minimal satu seri pembuka, lalu ketuk **Turunkan**.
+
+### Main online
+
+- Khusus Main online, ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya (minus terkecil/plus terbesar; seri dipecah urutan kursi mulai dari penurun pertama ronde sebelumnya).
+- Layar hasil menyebut nama penurun pertama ronde berikutnya.
+- Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.
+- Di ruang online, ngobrol dengan pemain lain lewat panel Ngobrol.
+- Hasil ronde bisa disimpan jadi gambar dan dibagikan, lengkap dengan detail room, waktu main, dan durasi.
+
+### Tema & suara
+
+- Empat tema meja bisa dipilih di lobby maupun di meja dan tersimpan di perangkat.
+- Tombol Suara/Senyap mengatur bunyi dan getar, pilihannya tersimpan.
 
 ## Membuat APK uji
 

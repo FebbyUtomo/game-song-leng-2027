@@ -31,10 +31,67 @@
       <p id="address" hidden></p>
       <div class="actions"><button class="gold" id="begin" value="solo">Mulai bermain</button><button id="join" value="join" hidden>Gabung</button></div>
     </form>
-    <details><summary>Cara bermain</summary>
-      <p>Buka dengan 3–5 kartu berurutan satu lambang. Joker cetak bergambar Jester Klasik seperti kartu joker asli — dua JOKER WARNA dan dua JOKER HITAM — dan A♠★ adalah joker pengganti. Setelah buka, kamu juga bisa menurunkan pok (3–4 kartu sama angka, atau 2 kartu sama angka + joker) atau mengetuk kelompok di meja untuk menyambung. Joker di ujung seri menempati nilai berikutnya dan mematikan kartu itu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, sambungan berikutnya cuma 9♠.</p>
-      <p>Sambung maksimal dua kartu seri sekali giliran di satu ujung saja (atas atau bawah; dua kartu harus urutan di ujung yang sama, tidak bisa dibagi dua ujung) atau satu kartu senilai; kartu tunggal yang bisa masuk pok sekaligus menyambung seri otomatis masuk pok, sambung seri hanya bisa bila ditemani kartu urutan pendampingnya; sambung tidak dibatasi lima kartu, seri boleh terus memanjang. Batas lima hanya untuk open seri baru (3–5 kartu sekali turun). Seri yang belum penuh tetap tampil terbuka semua kartunya; seri yang sudah penuh, yaitu 2–As atau As–K (13 kartu), terkunci tidak bisa disambung lagi dan tampil ter-flip sebagai satu tumpukan kartu berbadge ×13 beserta rentangnya, ketuk untuk mengintip isinya, ketuk lagi untuk melipat. Khusus Main online, ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya (minus terkecil/plus terbesar; seri dipecah urutan kursi mulai dari penurun pertama ronde sebelumnya), dan layar hasil menyebut namanya. Rekap per ronde tampil sebagai tabel pemain × ronde plus Total. Di ruang online, ngobrol dengan pemain lain lewat panel Ngobrol. Jika tidak ada langkah, pilih Lewat dan tunggu hasil ronde.</p>
-      <p>Kartu tersisa mengurangi poin: joker 50, A/J/Q/K 10, lainnya sesuai angka. Habiskan kartu dengan sambungan untuk LENG +50, kelompok baru untuk SONG +100, atau pada giliran pertama untuk SONG awal +150.</p>
+    <details class="rules"><summary>Cara bermain</summary>
+      <h3>Tujuan &amp; giliran</h3>
+      <ul>
+        <li>5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.</li>
+        <li>Habiskan kartumu duluan untuk menang ronde.</li>
+        <li>Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.</li>
+        <li>Tidak ada langkah? Pilih <b>Lewat</b> dan tunggu hasil ronde.</li>
+      </ul>
+      <h3>Buka kelompok baru</h3>
+      <ul>
+        <li><b>Seri:</b> 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 kartu sekali turun.</li>
+        <li>As boleh di awal (A-2-3) atau di akhir (Q-K-A), tidak di tengah.</li>
+        <li><b>Pok:</b> 3–4 kartu sama angka, lambang harus berbeda.</li>
+        <li>Pok juga boleh 2 kartu sama angka berbeda lambang + 1 joker.</li>
+        <li>Seri baru boleh memakai maksimal satu joker.</li>
+      </ul>
+      <h3>Joker</h3>
+      <ul>
+        <li>Ada 6 kartu pengganti: 2 JOKER WARNA ★, 2 JOKER HITAM ☆, dan 2 As Sekop A♠★.</li>
+        <li>As hati, keriting, dan wajik adalah As biasa. Hanya As Sekop yang jadi joker.</li>
+        <li>Nilai joker tidak bergeser: 5-6-★ berarti joker = 7, sambungan berikutnya 8.</li>
+        <li><b>Matikan kartu:</b> joker di ujung seri menempati nilai berikutnya. 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, berikutnya cuma 9♠.</li>
+        <li>Di bawah juga sama: ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.</li>
+      </ul>
+      <h3>Sambung</h3>
+      <ul>
+        <li>Ketuk kelompok di meja untuk menyambung.</li>
+        <li>Seri disambung maksimal 2 kartu, di <b>satu ujung saja</b>: atas atau bawah.</li>
+        <li>Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥ di atas. Tidak bisa dibagi dua ujung.</li>
+        <li>Sambung tidak dibatasi 5 kartu. Batas 5 hanya untuk open seri baru.</li>
+        <li>Pok disambung satu kartu senilai, termasuk kartu sama dari dek kedua.</li>
+        <li>Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok.</li>
+        <li>Kartu itu baru bisa menyambung seri bila ditemani kartu urutan pendampingnya, mis. 4♠+5♠.</li>
+        <li>Joker tunggal menampilkan semua pilihan seri dan Pok. Kamu yang memilih.</li>
+      </ul>
+      <h3>Seri penuh</h3>
+      <ul>
+        <li>Seri penuh = 2–As atau As–K, total 13 kartu.</li>
+        <li>Seri penuh terkunci, tidak bisa disambung lagi.</li>
+        <li>Tampil ter-flip jadi satu tumpukan berbadge ×13 dan rentangnya.</li>
+        <li>Ketuk tumpukan untuk mengintip isinya, ketuk lagi untuk melipat.</li>
+      </ul>
+      <h3>Poin &amp; menang</h3>
+      <ul>
+        <li>Kartu tersisa mengurangi poin: joker −50, A/J/Q/K −10, lainnya sesuai angka.</li>
+        <li>Habis dengan sambungan: <b>LENG +50</b>.</li>
+        <li>Habis dengan kelompok baru: <b>SONG +100</b>.</li>
+        <li>Semua 20 kartu habis pada giliran pertama: <b>SONG awal +150</b>.</li>
+      </ul>
+      <h3>Main online</h3>
+      <ul>
+        <li>Ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya.</li>
+        <li>Ngobrol dengan pemain lain lewat panel Ngobrol.</li>
+        <li>Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.</li>
+        <li>Hasil ronde bisa disimpan jadi gambar dan dibagikan.</li>
+      </ul>
+      <h3>Tema &amp; suara</h3>
+      <ul>
+        <li>Empat tema meja bisa dipilih di bagian atas dan tersimpan di perangkat.</li>
+        <li>Tombol Suara/Senyap mengatur bunyi dan getar.</li>
+      </ul>
     </details>
     <details><summary>Log hasil di perangkat ini</summary><div id="history"></div></details>
   </section>
