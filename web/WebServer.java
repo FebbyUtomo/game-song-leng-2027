@@ -244,8 +244,12 @@ public final class WebServer {
         }
     }
 
-    static boolean fullRun(Game game, Game.Group group) {
-        return game.expandedExtensions && group.run && group.faces.size() >= Game.MAX_RUN;
+    // Display only: a run flips into a stack only once it is full, with an
+    // Ace at both ends (A-2-...-K-A). Anything shorter stays open.
+    static boolean stackedRun(Game game, Game.Group group) {
+        return group.run && group.faces.size() >= 2
+                && group.faces.get(0) % 13 == 0
+                && group.faces.get(group.faces.size() - 1) % 13 == 0;
     }
 
     static String jokerPlacement(Game game, Game.Move move) {
@@ -253,7 +257,7 @@ public final class WebServer {
         Game.Group original = game.table.get(move.target);
         return move.extended.jokers.keySet().stream()
                 .filter(face -> !original.jokers.containsKey(face))
-                .map(Game::face).collect(Collectors.joining(" + "));
+                .map(key -> Game.face(key % 54)).collect(Collectors.joining(" + "));
     }
 
     private final class Table {
@@ -380,7 +384,7 @@ public final class WebServer {
                 data.put("last", Arrays.asList(g.last));
                 data.put("groups", g.table.stream().map(Game.Group::label).toList());
                 data.put("runs", g.table.stream().map(group -> group.run).toList());
-                data.put("fullRuns", g.table.stream().map(group -> fullRun(g, group)).toList());
+                data.put("stackedRuns", g.table.stream().map(group -> stackedRun(g, group)).toList());
                 if (g.over) {
                     List<String> details = new ArrayList<>();
                     for (int i = 0; i < SEATS; i++) details.add(g.hasPoints(i) ? g.pointDetails(i) : "Tidak tersedia");

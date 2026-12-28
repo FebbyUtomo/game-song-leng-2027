@@ -76,12 +76,16 @@ public class GameTest {
                 onTable(true, Arrays.asList(23, 24, 25), 13, 14)))
             for (Move m : invalid.moves()) check(m.target < 0 || m.cards.size() == 1);
 
+        // Sambung has no five-card cap: a five-card run keeps growing.
         Game full = onTable(true, Arrays.asList(3, 4, 5, 6, 7), 2, 8, JOKER);
-        check(full.moves().isEmpty() && !full.table.get(0).accepts(JOKER));
+        check(full.table.get(0).accepts(JOKER));
+        check(full.moves().stream().anyMatch(m -> m.target == 0 && m.extended.faces.size() == 6));
+        check(full.moves().stream().anyMatch(m -> m.target == 0 && m.extended.faces.size() == 7));
         full.expandedExtensions = false;
         check(full.moves().size() == 2);
         Game four = onTable(true, Arrays.asList(3, 4, 5, 6), 7, 8);
-        check(hint(four.moves()).cards.size() == 1);
+        check(hint(four.moves()).cards.size() == 2
+                && hint(four.moves()).extended.faces.size() == 6);
         for (Move m : deal(1, 2, 3, 4, 5, 6).moves()) check(m.cards.size() <= 5);
         for (int joker : new int[]{JOKER, WILD_ACE}) {
             Game either = onTable(true, middle, joker);
@@ -137,9 +141,10 @@ public class GameTest {
         check(old.moves().isEmpty());
     }
 
-    // Feedback 28 Dec 2026: pok triple was rejected next to a full run, and
-    // sambung sometimes failed. Engine rules: pok 3-4 same rank as a new
-    // group; a run may be extended only while the result stays <= 5 cards.
+    // Feedback 28 Dec 2026: pok triple was rejected next to a long run, and
+    // sambung sometimes failed. Engine rules (corrected same day): pok 3-4
+    // same rank as a new group; opening a new run drops at most 5 cards at
+    // once, but sambung has no five-card cap and a run keeps growing.
     private static void pokDanSambung() {
         // Screenshot: full run 6-7-8-9-10 spades on the table, pok 7-7-7 in hand.
         Game pok = onTable(true, Arrays.asList(5, 6, 7, 8, 9), 6, 19, 45, 40);
@@ -154,7 +159,7 @@ public class GameTest {
         pok4.opened[0] = true;
         check(pok4.moves().stream().anyMatch(m -> m.target < 0
                 && m.cards.equals(Arrays.asList(6, 19, 32, 45))));
-        // Sambung sah: seri 3 kartu + 1 atau 2 kartu, hasil akhir <= 5.
+        // Sambung sah: seri 3 kartu + 1 atau 2 kartu.
         Game one = onTable(true, Arrays.asList(3, 4, 5), 6, 40);
         check(one.moves().stream().anyMatch(m -> m.target == 0
                 && m.cards.equals(Collections.singletonList(6))));
@@ -165,16 +170,53 @@ public class GameTest {
         check(joined != null && joined.extended.faces.size() == 5);
         two.play(joined);
         check(two.table.get(0).faces.size() == 5);
-        // Sambung yang membuat seri > 5 tidak pernah ditawarkan.
+        // Sambung melewati lima sah: seri 4 -> 6, seri 5 -> 6 -> 7.
         Game four = onTable(true, Arrays.asList(3, 4, 5, 6), 7, 8, 40);
-        for (Move m : four.moves()) check(m.target < 0 || m.cards.size() == 1);
-        Game full = onTable(true, Arrays.asList(5, 6, 7, 8, 9), 4, 10, JOKER);
-        for (Move m : full.moves()) check(m.target < 0);
-        check(full.guidance(Collections.singletonList(10), 0, full.moves())
+        check(four.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.equals(Arrays.asList(7, 8)) && m.extended.faces.size() == 6));
+        Game five = onTable(true, Arrays.asList(5, 6, 7, 8, 9), 4, 10, 40);
+        Move toSix = null;
+        for (Move m : five.moves())
+            if (m.target == 0 && m.cards.equals(Collections.singletonList(10))) toSix = m;
+        check(toSix != null && toSix.extended.faces.size() == 6);
+        five.play(toSix);
+        check(five.table.get(0).faces.size() == 6);
+        Game six = onTable(true, Arrays.asList(4, 5, 6, 7, 8, 9), 10, 40);
+        check(six.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.equals(Collections.singletonList(10))
+                && m.extended.faces.size() == 7));
+        check(!five.guidance(Collections.singletonList(10), 0, five.moves())
                 .contains("maksimal lima"));
+        // Open seri baru: 5 kartu sekali turun sah, 6 kartu ditolak.
+        Game open5 = deal(1, 2, 3, 4, 5, 40);
+        open5.opened[0] = true;
+        check(open5.moves().stream().anyMatch(m -> m.target < 0 && m.group.run
+                && m.cards.equals(Arrays.asList(1, 2, 3, 4, 5))));
+        Game open6 = deal(1, 2, 3, 4, 5, 6, 40);
+        open6.opened[0] = true;
+        for (Move m : open6.moves())
+            check(m.target >= 0 || !m.group.run || m.group.faces.size() <= MAX_OPEN_RUN);
+        check(open6.guidance(Arrays.asList(1, 2, 3, 4, 5, 6), -1, open6.moves())
+                .contains("Open seri baru maksimal 5 kartu"));
+        // Seri penuh = ujung atas-bawah As: 2..K disambung As di kedua ujung
+        // menjadi A-2-...-K-A (14 kartu); sesudah itu tidak bisa disambung.
+        Game hampirPenuh = onTable(true,
+                Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 0, 0, 40);
+        Move penuh = null;
+        for (Move m : hampirPenuh.moves())
+            if (m.target == 0 && m.extended.faces.size() == 14) penuh = m;
+        check(penuh != null && penuh.extended.faces.get(0) == 0
+                && penuh.extended.faces.get(13) == 0);
+        check(!penuh.extended.accepts(0) && !penuh.extended.accepts(JOKER));
+        // As menutup ujung jauh walau As lain sudah di ujung satunya.
+        Game aceBawah = onTable(true,
+                Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 0, 40);
+        check(aceBawah.table.get(0).accepts(0));
+        check(aceBawah.moves().stream().anyMatch(m -> m.target == 0
+                && m.extended.faces.size() == 14));
         // Aturan Song (BangBoss 28 Des 2026): seri dipasang kecil ke besar.
         // Setiap seri baru dan hasil sambung harus tetap berurutan naik;
-        // sambung hanya memperpanjang urutan itu, maksimal lima kartu.
+        // sambung hanya memperpanjang urutan itu, tanpa batas lima.
         Game naik = deal(7, 5, 6, 40);
         naik.opened[0] = true;
         Move seri = null;
@@ -185,7 +227,7 @@ public class GameTest {
         for (Move m : sambung.moves()) {
             if (m.target < 0) continue;
             List<Integer> faces = m.extended.faces;
-            check(faces.size() <= MAX_RUN);
+            check(faces.size() <= MAX_RUN_LENGTH);
             for (int i = 1; i < faces.size(); i++)
                 check(faces.get(i) == faces.get(i - 1) + 1);
         }
@@ -339,10 +381,11 @@ public class GameTest {
             int[] left = counts.clone();
             for (List<Integer> hand : game.hands) for (int card : hand) left[card]--;
             for (Group group : game.table) {
-                if (group.run) check(group.faces.size() <= MAX_RUN && new HashSet<>(group.faces).size() == group.faces.size());
+                if (group.run) check(group.faces.size() <= MAX_RUN_LENGTH
+                        && new HashSet<>(group.faces).size() >= group.faces.size() - 1);
                 for (int i = 0; i < group.faces.size(); i++) {
                     int card = group.faces.get(i);
-                    left[group.physical(card)]--;
+                    left[group.physicalAt(i)]--;
                     int first = group.faces.get(0);
                     if (group.run) {
                         check(first / 13 == card / 13);

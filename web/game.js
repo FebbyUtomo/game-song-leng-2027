@@ -235,15 +235,21 @@ function board(t) {
   if (!t.groups.length) felt.append(element('div', '♠  ♥  ♣  ♦  ·  Meja kosong', 'empty'));
   t.groups.forEach((group,i) => {
     const stack = stackInfo(group, t.runs ? t.runs[i] : inferRun(group));
-    const full = !!(t.fullRuns && t.fullRuns[i]);
     const key = i + ':' + group;
     const open = peeked.has(key);
     const row = button('', () => {
       if (stack) {
-        // A full run cannot take more cards: tapping it peeks at the pile
-        // instead of trapping the selection on a dead target.
-        if (open) peeked.delete(key); else peeked.add(key);
-        if (target === i) target = -1;
+        // A stacked run is full (Ace at both ends): tapping it peeks at
+        // the pile and selects it as target; tapping again folds it back.
+        if (t.watching || !t.moves || !t.opened) {
+          if (open) peeked.delete(key); else peeked.add(key);
+        } else if (target === i) {
+          target = -1;
+          peeked.delete(key);
+        } else {
+          target = i;
+          peeked.add(key);
+        }
         if (t.watching) renderWatch(t); else render();
         return;
       }
@@ -256,12 +262,12 @@ function board(t) {
       const pile = element('span', null, 'pile');
       pile.append(element('span', stack.top, 'mini ' + color(stack.top)),
         element('span', '×' + stack.count, 'badge'));
-      row.append(pile, element('small', stack.range + (full ? ' · penuh' : ''), 'stack-range'));
-      row.title = 'Tumpukan ' + stack.count + ' kartu: ' + group + (full ? ' (penuh, tidak bisa disambung)' : '');
-      row.setAttribute('aria-label', row.title + '. Ketuk untuk melihat isinya.');
+      row.append(pile, element('small', stack.range, 'stack-range'));
+      row.title = 'Tumpukan ' + stack.count + ' kartu: ' + group;
+      row.setAttribute('aria-label', row.title + '. Ketuk untuk memilih sebagai tujuan sambung dan melihat isinya.');
     } else {
       for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
-      if (stack) row.append(element('small', full ? 'penuh · ketuk untuk lipat' : 'ketuk untuk lipat', 'stack-range'));
+      if (stack) row.append(element('small', 'ketuk untuk lipat', 'stack-range'));
     }
     felt.append(row);
   });
@@ -406,8 +412,9 @@ function revealTarget() {
 }
 // Pure selection logic. A tapped group narrows extensions to that group,
 // but it must never block a new group (pok/seri baru): three or more cards
-// can only be a new group, and a full run can never be extended. That trap
-// rejected a valid pok 7-7-7 with "Seri penuh" on 28 Dec 2026.
+// can only be a new group. That trap rejected a valid pok 7-7-7 with
+// "Seri penuh" on 28 Dec 2026. Sambung itself has no five-card cap; only
+// opening a new run drops at most five cards at once.
 function matchesFor(moves, hand, selectedIndexes, targetGroup) {
   const cards = [...selectedIndexes].map(i => hand[i]).sort((a,b) => a-b).join();
   const same = moves.filter(m => m.cards.join() === cards);
@@ -418,33 +425,34 @@ function matchesFor(moves, hand, selectedIndexes, targetGroup) {
   return same.filter(m => m.target < 0 || m.target === targetGroup);
 }
 function guidanceFor(state) {
-  const {valid, targetGroup, fullRuns, selectedCount, opened} = state;
+  const {valid, targetGroup, selectedCount, opened} = state;
   const extensions = [...new Set(valid.filter(m => m.target >= 0).map(m => m.target))];
   const fresh = valid.filter(m => m.target < 0);
-  if (valid.length && fresh.length && targetGroup >= 0 && fullRuns[targetGroup])
-    return 'Kelompok ' + (targetGroup+1) + ' penuh (5 kartu), tidak bisa disambung. ' +
-      'Kartu terpilih bisa turun sebagai kelompok baru: ' + fresh[0].label + '. Ketuk Turunkan.';
   if (valid.length && extensions.length && targetGroup >= 0 && !extensions.includes(targetGroup))
     return 'Kelompok ' + (targetGroup+1) + ' tidak bisa disambung kartu ini. ' +
       'Sambung ke kelompok ' + extensions.map(i => i+1).join(' atau ') + ': ' + valid[0].label + '.';
   if (valid.length && extensions.length === 1 && !fresh.length)
     return 'Sambung kelompok ' + (extensions[0]+1) + ': ' + valid[0].label;
   if (valid.length) return 'Siap: ' + valid[0].label;
-  if (targetGroup >= 0 && fullRuns[targetGroup])
-    return 'Kelompok ' + (targetGroup+1) + ' penuh (5 kartu), tidak bisa disambung lagi. ' +
-      'Pilih kelompok lain, atau pilih 3+ kartu untuk pok/seri baru.';
+  if (selectedCount > 5)
+    return 'Open seri baru maksimal 5 kartu sekali turun. Pilih 3–5 kartu, ' +
+      'atau ketuk seri di meja untuk menyambung selebihnya.';
   if (targetGroup >= 0)
-    return 'Kelompok ' + (targetGroup+1) + ' · Pilih kartu yang cocok untuk menyambung (seri hasil akhir maksimal 5 kartu).';
+    return 'Kelompok ' + (targetGroup+1) + ' · Pilih kartu yang cocok untuk menyambung ' +
+      '(1–2 kartu di ujung seri, tanpa batas total lima).';
   if (!opened) return 'Buka dengan 3–5 kartu berurutan satu lambang.';
   if (selectedCount === 1 || selectedCount === 2)
     return 'Kartu ini tidak bisa disambung ke kelompok mana pun. Pilih kartu lain, atau 3+ kartu untuk pok/seri baru.';
   return 'Buat seri, pok (3–4 kartu sama angka), atau ketuk kelompok untuk menyambung.';
 }
-// A run that reached five cards flips into one stacked card with a badge;
-// the range stays readable and a tap peeks at all five faces.
+// Only a full run flips into one stacked card: an Ace at both ends
+// (A-2-...-K-A), so neither end can be extended. A run that is not full
+// yet stays open with every card visible, however long it grows.
 function stackInfo(label, isRun) {
   const faces = label.split(/\s+/).filter(Boolean);
-  if (!isRun || faces.length < 5) return null;
+  const ace = face => face.replace('★', '').startsWith('A');
+  if (!isRun || faces.length < 2 || !ace(faces[0]) || !ace(faces[faces.length-1]))
+    return null;
   return {faces, count: faces.length, range: faces[0] + '–' + faces[faces.length-1],
     top: faces[faces.length-1]};
 }
@@ -486,12 +494,12 @@ function update() {
     const valid = matches();
     const extensions = [...new Set(valid.filter(move => move.target >= 0).map(move => move.target))];
     const focus = extensions.length === 1 && valid.every(move => move.target >= 0) ? extensions[0]
-      : target >= 0 && extensions.includes(target) ? target : -1;
+      : target >= 0 ? target : -1;
     document.querySelectorAll('.group').forEach((node,i) => node.classList.toggle('selected', i === focus));
     $('play').disabled = !valid.length;
     $('play').textContent = valid.length && valid.every(move => move.target >= 0) ? 'Sambung' : 'Turunkan';
     const placements = [...new Set(valid.map(move => move.joker).filter(Boolean))];
-    text = guidanceFor({valid, targetGroup: target, fullRuns: table.fullRuns || [],
+    text = guidanceFor({valid, targetGroup: target,
       selectedCount: selected.size, opened: table.opened});
     if (placements.length > 1 && focus >= 0 && valid.length)
       text += ' Joker bisa menjadi ' + placements.join(' atau ') + '.';

@@ -152,9 +152,9 @@ final class RoomApi {
                     out.writeByte(-2);
                     out.writeByte(group.jokers.size());
                 }
-                for (int face : group.jokers.keySet()) {
-                    out.writeByte(face);
-                    out.writeByte(group.physical(face));
+                for (int key : group.jokers.keySet()) {
+                    out.writeByte(key);
+                    out.writeByte(group.jokers.get(key));
                 }
             }
             out.writeByte(group.faces.size());
@@ -194,9 +194,9 @@ final class RoomApi {
             int wildCard = in.readByte();
             Game.Group group = new Game.Group(Collections.emptyList(), run, wild, wildCard);
             if (wild == -2) {
-                if (!run || wildCard < 2 || wildCard > Game.MAX_RUN) throw new IOException();
+                if (!run || wildCard < 2 || wildCard > 6) throw new IOException();
                 for (int j = 0; j < wildCard; j++) {
-                    int face = index(in, Game.JOKER);
+                    int face = index(in, Game.JOKER + 15);
                     int joker = index(in, Game.WILD_ACE + 1);
                     if (joker < Game.JOKER || group.jokers.put(face, joker) != null) throw new IOException();
                 }
@@ -205,7 +205,8 @@ final class RoomApi {
             int count = index(in, run ? 14 : 15);
             if (count < 3) throw new IOException();
             for (int j = 0; j < count; j++) faces.add(index(in, run ? Game.JOKER : Game.WILD_ACE + 1));
-            if (!faces.containsAll(group.jokers.keySet())) throw new IOException();
+            for (int key : group.jokers.keySet())
+                if (!faces.contains(key % 54)) throw new IOException();
             game.table.add(group);
         }
         int seats = in.read();

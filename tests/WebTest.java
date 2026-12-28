@@ -170,10 +170,13 @@ public final class WebTest {
         if (!choices.equals(Set.of("4♥", "8♥"))) throw new AssertionError(choices);
         Game.Group run = new Game.Group(List.of(17,18,19,20,21), true, -1);
         Game.Group set = new Game.Group(List.of(4,17,30,43,4), false, -1);
-        if (!WebServer.fullRun(g, run) || WebServer.fullRun(g, set))
-            throw new AssertionError("Incorrect run limit");
-        g.expandedExtensions = false;
-        if (WebServer.fullRun(g, run)) throw new AssertionError("Legacy run incorrectly capped");
+        // Not full yet (no Ace at both ends): stays open, never stacked.
+        if (WebServer.stackedRun(g, run) || WebServer.stackedRun(g, set))
+            throw new AssertionError("Unfinished run incorrectly stacked");
+        Game.Group full = new Game.Group(
+                List.of(13,14,15,16,17,18,19,20,21,22,23,24,25,13), true, -1);
+        if (!WebServer.stackedRun(g, full))
+            throw new AssertionError("Full Ace-to-Ace run not stacked");
     }
 
     public static void main(String[] args) throws Exception {
