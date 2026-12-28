@@ -239,17 +239,11 @@ function board(t) {
     const open = peeked.has(key);
     const row = button('', () => {
       if (stack) {
-        // A stacked run is full (Ace at both ends): tapping it peeks at
-        // the pile and selects it as target; tapping again folds it back.
-        if (t.watching || !t.moves || !t.opened) {
-          if (open) peeked.delete(key); else peeked.add(key);
-        } else if (target === i) {
-          target = -1;
-          peeked.delete(key);
-        } else {
-          target = i;
-          peeked.add(key);
-        }
+        // A stacked run is full and locked (2..Ace or Ace..K): tapping
+        // it peeks at the pile; tapping again folds it back. It can no
+        // longer be sambung, so it is not selected as a target.
+        if (open) peeked.delete(key); else peeked.add(key);
+        if (target === i) target = -1;
         if (t.watching) renderWatch(t); else render();
         return;
       }
@@ -264,7 +258,7 @@ function board(t) {
         element('span', '×' + stack.count, 'badge'));
       row.append(pile, element('small', stack.range, 'stack-range'));
       row.title = 'Tumpukan ' + stack.count + ' kartu: ' + group;
-      row.setAttribute('aria-label', row.title + '. Ketuk untuk memilih sebagai tujuan sambung dan melihat isinya.');
+      row.setAttribute('aria-label', row.title + '. Seri penuh terkunci. Ketuk untuk melihat isinya.');
     } else {
       for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
       if (stack) row.append(element('small', 'ketuk untuk lipat', 'stack-range'));
@@ -445,13 +439,18 @@ function guidanceFor(state) {
     return 'Kartu ini tidak bisa disambung ke kelompok mana pun. Pilih kartu lain, atau 3+ kartu untuk pok/seri baru.';
   return 'Buat seri, pok (3–4 kartu sama angka, atau 2 kartu sama angka + joker), atau ketuk kelompok untuk menyambung.';
 }
-// Only a full run flips into one stacked card: an Ace at both ends
-// (A-2-...-K-A), so neither end can be extended. A run that is not full
-// yet stays open with every card visible, however long it grows.
+// Only a full run flips into one stacked card: exactly 2..Ace or
+// Ace..K, thirteen ranks ("penuh itu 2 - As , atau As - K", BangBoss
+// 28 Dec 2026). It is locked and cannot be extended at either end.
+// A run that is not full yet stays open with every card visible,
+// however long it grows. A joker completing the thirteenth rank keeps
+// its star in the range, e.g. 2♦–★A♦ or ★2♦–A♦.
 function stackInfo(label, isRun) {
   const faces = label.split(/\s+/).filter(Boolean);
-  const ace = face => face.replace('★', '').startsWith('A');
-  if (!isRun || faces.length < 2 || !ace(faces[0]) || !ace(faces[faces.length-1]))
+  const rank = face => face.replace('★', '').slice(0, -1);
+  const first = rank(faces[0] || ''), last = rank(faces[faces.length-1] || '');
+  if (!isRun || faces.length !== 13
+      || !((first === '2' && last === 'A') || (first === 'A' && last === 'K')))
     return null;
   return {faces, count: faces.length, range: faces[0] + '–' + faces[faces.length-1],
     top: faces[faces.length-1]};
@@ -548,6 +547,57 @@ function showHistory() {
   }));
   if (!rows.length) $('history').textContent = 'Belum ada pertandingan selesai.';
 }
+// Rekap per ronde as a real table (BangBoss, 28 Dec 2026): one row per
+// player in total-points ranking order, one column per round of the
+// match plus Total. Rounds not played yet are an em dash.
+function recapTable(names, scores, rounds) {
+  const totalRounds = Math.max(rounds || 0, scores.length);
+  const headers = ['Pemain',
+    ...Array.from({length: totalRounds}, (_, r) => 'Ronde ' + (r + 1)), 'Total'];
+  const rows = names.map((name, i) => ({
+      name, i, total: scores.reduce((sum, row) => sum + row[i], 0)}))
+    .sort((a, b) => b.total - a.total || a.i - b.i)
+    .map(({name, i, total}) => ({name,
+      cells: Array.from({length: totalRounds},
+        (_, r) => r < scores.length ? String(scores[r][i]) : '—'),
+      total: String(total)}));
+  return {headers, rows};
+}
+function recapTableView(names, scores, rounds) {
+  const data = recapTable(names, scores, rounds);
+  const wrap = element('div', null, 'recap-wrap');
+  const table = element('table', null, 'recap-table');
+  const head = element('tr');
+  data.headers.forEach(text => head.append(element('th', text)));
+  const thead = element('thead');
+  thead.append(head);
+  const tbody = element('tbody');
+  data.rows.forEach(row => {
+    const tr = element('tr');
+    tr.append(element('th', row.name));
+    row.cells.forEach(text => tr.append(element('td', text)));
+    tr.append(element('td', row.total, 'recap-total'));
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  wrap.append(table);
+  return wrap;
+}
+// PvP next-round opener: highest points in the previous round, ties
+// scanned from the previous opener (round 1 opener is seat 0). Mirrors
+// Game.nextFirstPlayer on the room server.
+function nextFirstPlayer(scores) {
+  let first = 0;
+  for (const row of scores) {
+    let best = first;
+    for (let offset = 1; offset < row.length; offset++) {
+      const seat = (first + offset) % row.length;
+      if (row[seat] > row[best]) best = seat;
+    }
+    first = best;
+  }
+  return first;
+}
 function results() {
   const t = table;
   const panel = element('div', null, 'panel center');
@@ -579,7 +629,13 @@ function results() {
     panel.append(element('div', line, 'row'));
   });
   const recap = ['Rekap per ronde', ...ranking.map(({name,i}) => name + ': ' + t.scores.map(row => row[i]).join(' · '))];
-  panel.append(element('pre', recap.join('\n')));
+  panel.append(element('h3', 'Rekap per ronde'));
+  panel.append(recapTableView(t.names, t.scores, t.rounds));
+  if (t.code && !t.finished && t.scores.length) {
+    panel.append(element('p', 'Ronde berikutnya: ' +
+      t.names[nextFirstPlayer(t.scores)] +
+      ' turun pertama (poin tertinggi ronde ini).', 'next-first'));
+  }
   panel.append(details);
   const actions = element('div', null, 'actions');
   if (t.finished) {
@@ -688,6 +744,11 @@ function renderWatch(t) {
         row.append(element('span', rank + '. ' + name), element('strong', total + ' poin'));
         scores.append(row);
       });
+      if (t.over && !t.finished && t.scores.length) {
+        scores.append(element('p', 'Ronde berikutnya: ' +
+          t.names[nextFirstPlayer(t.scores)] +
+          ' turun pertama (poin tertinggi ronde ini).', 'next-first'));
+      }
       panel.append(scores);
     }
   }

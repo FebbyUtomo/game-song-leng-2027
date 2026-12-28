@@ -21,6 +21,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -29,8 +30,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.security.SecureRandom;
 
 import static id.febby.songleng.Game.*;
@@ -50,6 +54,7 @@ public class MainActivity extends Activity {
     private ScrollView tableView;
     private List<Move> options;
     private boolean rankOrder;
+    private final Set<String> peekedStacks = new HashSet<>();
     private int target = -1;
     private int lastExtension = -1;
     private final Runnable bot = () -> {
@@ -65,6 +70,8 @@ public class MainActivity extends Activity {
             if (room == null && state.containsKey("room"))
                 room = new RoomSession(state.getString("server"), (RoomApi.State) state.getSerializable("room"));
             rankOrder = state.getBoolean("rank");
+            ArrayList<String> peeked = state.getStringArrayList("peeked");
+            if (peeked != null) peekedStacks.addAll(peeked);
             lastExtension = state.getInt("extension", -1);
             selected.addAll(state.getIntegerArrayList("selected"));
             motion.restore(room != null && room.state != null ? room.state.game : game);
@@ -164,6 +171,7 @@ public class MainActivity extends Activity {
             out.putString("server", room.server);
         }
         out.putBoolean("rank", rankOrder);
+        out.putStringArrayList("peeked", new ArrayList<>(peekedStacks));
         out.putInt("extension", lastExtension);
         out.putIntegerArrayList("selected", new ArrayList<>(selected));
         out.putInt("target", target);
@@ -489,7 +497,8 @@ public class MainActivity extends Activity {
             .setMessage("Leng lima pemain • Dua dek, 108 kartu. Ada 6 kartu pengganti: 4 joker cetak dan 2 As sekop. Hanya As sekop yang menjadi joker.\n\n"
                 + "Ronde pertama: 19 kartu biasa dan 1 joker per pemain. Mulai ronde kedua, semua 108 kartu dikocok bersama. Tiap pemain mendapat 20 kartu dengan nol, satu, atau lebih joker. Delapan kartu disisihkan. Tidak ada ambil atau buang.\n\n"
                 + "1   Buka dengan seri\nPilih 3–5 kartu berurutan satu lambang, misalnya 5♥ 6♥ 7♥. As boleh di awal atau akhir, bukan di tengah. Seri baru boleh memakai maksimal satu joker (★).\n\n"
-                + "2   Setelah membuka\nTurunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau pok joker: dua kartu senilai berlambang berbeda + satu joker. Untuk menyambung, ketuk baris tujuan. Pada seri, tambahkan 1–2 kartu tanpa celah di satu ujung saja (atas atau bawah); dua kartu harus urutan di ujung yang sama, tidak bisa satu di atas dan satu di bawah; sambung tidak dibatasi lima kartu, seri boleh terus memanjang. Batas lima hanya untuk open seri baru: turunkan 3–5 kartu berurutan sekali turun. Pada kelompok senilai, tambahkan satu kartu senilai, termasuk kartu yang sama dari dek kedua. Joker boleh menyambung kelompok senilai atau mengisi ujung atas atau bawah seri meski sudah ada joker. Joker di ujung menempati nilai berikutnya dan mematikan kartu itu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, sambungan berikutnya cuma 9♠; di bawah ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.\n\n"
+                + "2   Setelah membuka\nTurunkan satu seri baru, tiga atau empat kartu senilai berlambang berbeda, atau pok joker: dua kartu senilai berlambang berbeda + satu joker. Untuk menyambung, ketuk baris tujuan. Pada seri, tambahkan 1–2 kartu tanpa celah di satu ujung saja (atas atau bawah); dua kartu harus urutan di ujung yang sama, tidak bisa satu di atas dan satu di bawah; sambung tidak dibatasi lima kartu, seri boleh terus memanjang sampai penuh, yaitu 2–As atau As–K (13 kartu); seri penuh terkunci tidak bisa disambung lagi dan tampil ter-flip jadi satu tumpukan ×13 beserta rentangnya, ketuk untuk mengintip, ketuk lagi untuk melipat. Batas lima hanya untuk open seri baru: turunkan 3–5 kartu berurutan sekali turun. Pada kelompok senilai, tambahkan satu kartu senilai, termasuk kartu yang sama dari dek kedua. Joker boleh menyambung kelompok senilai atau mengisi ujung atas atau bawah seri meski sudah ada joker. Joker di ujung menempati nilai berikutnya dan mematikan kartu itu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, sambungan berikutnya cuma 9♠; di bawah ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.\n\n"
+                + "Khusus Main online, ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya (minus terkecil/plus terbesar; seri dipecah urutan kursi mulai dari penurun pertama ronde sebelumnya). Layar hasil menampilkan tabel Rekap per ronde dan nama penurun pertama ronde berikutnya.\n\n"
                 + "3   Menang\nHabiskan kartumu duluan. Jika tak ada langkah, tekan Lewat dan tunggu pembagian kartu berikutnya. Bila semua sudah lewat, sisa kartu paling sedikit menang. Jumlah sama berarti seri.\n\n"
                 + "4   Poin akhir\nLENG +50 jika kartu habis dengan menyambung. SONG +100 jika habis dengan seri atau kelompok senilai. SONG awal +150 jika semua 20 kartu bisa diturunkan sekaligus pada giliran pertamamu, termasuk satu seri pembuka. Gunakan Petunjuk untuk memilih semuanya.\n\n"
                 + "Semua kartu di tangan mengurangi poin:\nJoker cetak dan As sekop: −50 per kartu.\nAs lainnya, K, Q, J: −10 per kartu.\nKartu 2–10: dikurangi sesuai angka.\n\n"
@@ -662,7 +671,22 @@ public class MainActivity extends Activity {
         }
         for (int i = game.table.size() - 1; i >= 0; i--) {
             int index = i;
-            String cards = game.table.get(i).label();
+            Game.Group group = game.table.get(i);
+            String cards = group.label();
+            // Full run (exactly 2..Ace or Ace..K, 13 ranks) is locked and
+            // flips shut into one stacked card so the table stays readable;
+            // tap to peek at its cards, tap again to fold it back.
+            boolean stack = group.fullRun();
+            String stackKey = i + ":" + cards;
+            boolean peeked = peekedStacks.contains(stackKey);
+            String shown = cards;
+            if (stack && !peeked) {
+                String[] faces = cards.split("\\s+");
+                shown = faces[faces.length - 1] + "  ×" + faces.length + " · "
+                        + faces[0] + "–" + faces[faces.length - 1] + " · penuh";
+            } else if (stack) {
+                shown = cards + "  (ketuk untuk lipat)";
+            }
             LinearLayout line = new LinearLayout(this);
             line.setGravity(Gravity.CENTER_VERTICAL);
             line.setContentDescription("Kelompok " + (i + 1) + ": " + cards);
@@ -675,12 +699,17 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams circle = new LinearLayout.LayoutParams(dp(34), dp(34));
             circle.setMargins(dp(3), 0, dp(6), 0);
             line.addView(number, circle);
-            TextView sequence = label(cards, cards.length() > 30 ? 13 : 17, INK);
+            TextView sequence = label(shown, shown.length() > 30 ? 13 : 17, INK);
             sequence.setPadding(dp(6), dp(6), dp(6), dp(6));
             sequence.setMinHeight(dp(46));
             sequence.setBackground(box(i == focus ? GOLD : IVORY, INK, 10));
             line.addView(sequence, new LinearLayout.LayoutParams(0, AUTO, 1));
-            if (mine && game.opened[me()]) line.setOnClickListener(v -> {
+            if (stack) line.setOnClickListener(v -> {
+                if (!peekedStacks.remove(stackKey)) peekedStacks.add(stackKey);
+                if (target == index) target = -1;
+                render();
+            });
+            else if (mine && game.opened[me()]) line.setOnClickListener(v -> {
                 target = target == index ? -1 : index;
                 render();
             });
@@ -770,6 +799,49 @@ public class MainActivity extends Activity {
         render();
     }
 
+    // Rekap per ronde as a real table (BangBoss, 28 Dec 2026): one row
+    // per player in total-points ranking order, one column per round
+    // plus Total; unplayed rounds are an em dash. The table scrolls
+    // sideways on small screens instead of squeezing the font.
+    private HorizontalScrollView recapTableView(String[] names, int[][] scores, int rounds) {
+        int totalRounds = Math.max(rounds, scores.length);
+        int[] totals = new int[PLAYERS];
+        for (int[] row : scores) for (int i = 0; i < PLAYERS; i++) totals[i] += row[i];
+        Integer[] order = new Integer[PLAYERS];
+        for (int i = 0; i < PLAYERS; i++) order[i] = i;
+        Arrays.sort(order, (a, b) -> totals[b] != totals[a]
+                ? Integer.compare(totals[b], totals[a]) : Integer.compare(a, b));
+        LinearLayout table = column();
+        table.setGravity(Gravity.START);
+        LinearLayout header = new LinearLayout(this);
+        header.addView(recapCell("Pemain", 110, true));
+        for (int r = 0; r < totalRounds; r++)
+            header.addView(recapCell("Ronde " + (r + 1), 64, true));
+        header.addView(recapCell("Total", 64, true));
+        table.addView(header);
+        for (int seat : order) {
+            LinearLayout row = new LinearLayout(this);
+            row.addView(recapCell(names[seat], 110, false));
+            for (int r = 0; r < totalRounds; r++)
+                row.addView(recapCell(r < scores.length
+                        ? TableRecap.signed(scores[r][seat]) : "—", 64, false));
+            row.addView(recapCell(TableRecap.signed(totals[seat]), 64, true));
+            table.addView(row);
+        }
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(table);
+        return scroll;
+    }
+
+    private TextView recapCell(String text, int widthDp, boolean bold) {
+        TextView cell = label(text, 14, bold ? GOLD : IVORY);
+        cell.setPadding(dp(8), dp(6), dp(8), dp(6));
+        cell.setBackground(box(0xff061d20, 0xff2c5a50, 4));
+        cell.setLayoutParams(new LinearLayout.LayoutParams(dp(widthDp), AUTO));
+        return cell;
+    }
+
     private void finishScreen() {
         String result = ResultLog.save(this, game, room != null);
         RoomApi.State table = room == null ? null : room.state;
@@ -788,6 +860,15 @@ public class MainActivity extends Activity {
                 screen.addView(label(room.offline ? "Menyambungkan kembali…" :
                         "Kartu dibagikan otomatis " + RoomApi.BREAK_SECONDS + " detik setelah ronde selesai.",
                         15, IVORY), FILL, AUTO);
+            }
+        }
+        if (table != null && table.rounds > 1 && table.scores.length > 0) {
+            screen.addView(label("Rekap per ronde", 18, MINT), FILL, AUTO);
+            screen.addView(recapTableView(table.names, table.scores, table.rounds), FILL, AUTO);
+            if (!table.finished()) {
+                screen.addView(label("Ronde berikutnya: "
+                        + table.names[Game.nextFirstPlayer(table.scores)]
+                        + " turun pertama (poin tertinggi ronde ini).", 15, MINT), FILL, AUTO);
             }
         }
         if (finalRound) {

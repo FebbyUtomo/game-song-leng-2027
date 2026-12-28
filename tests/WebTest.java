@@ -170,13 +170,25 @@ public final class WebTest {
         if (!choices.equals(Set.of("4♥", "8♥"))) throw new AssertionError(choices);
         Game.Group run = new Game.Group(List.of(17,18,19,20,21), true, -1);
         Game.Group set = new Game.Group(List.of(4,17,30,43,4), false, -1);
-        // Not full yet (no Ace at both ends): stays open, never stacked.
-        if (WebServer.stackedRun(g, run) || WebServer.stackedRun(g, set))
+        // Not full yet: stays open, never stacked. That includes a run
+        // with an Ace at one end only, e.g. 9♥-10♥-J♥-Q♥-K♥-A♥.
+        Game.Group aceEnd = new Game.Group(List.of(21,22,23,24,25,13), true, -1);
+        if (WebServer.stackedRun(g, run) || WebServer.stackedRun(g, set)
+                || WebServer.stackedRun(g, aceEnd))
             throw new AssertionError("Unfinished run incorrectly stacked");
-        Game.Group full = new Game.Group(
+        // Full is exactly 2..Ace or Ace..K, 13 ranks, locked and flipped
+        // (BangBoss 28 Dec 2026: "penuh itu 2 - As , atau As - K").
+        Game.Group fullHigh = new Game.Group(
+                List.of(40,41,42,43,44,45,46,47,48,49,50,51,39), true, -1);
+        Game.Group fullLow = new Game.Group(
+                List.of(13,14,15,16,17,18,19,20,21,22,23,24,25), true, -1);
+        if (!WebServer.stackedRun(g, fullHigh) || !WebServer.stackedRun(g, fullLow))
+            throw new AssertionError("Full 2..Ace / Ace..K run not stacked");
+        // The old 14-card Ace..Ace form is not a full run any more.
+        Game.Group fourteen = new Game.Group(
                 List.of(13,14,15,16,17,18,19,20,21,22,23,24,25,13), true, -1);
-        if (!WebServer.stackedRun(g, full))
-            throw new AssertionError("Full Ace-to-Ace run not stacked");
+        if (WebServer.stackedRun(g, fourteen))
+            throw new AssertionError("14-card run incorrectly stacked");
     }
 
     public static void main(String[] args) throws Exception {

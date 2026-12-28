@@ -166,3 +166,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-form input{flex:1;min-width:0;margin:0}
 .chat-form button{flex:none}
 @media(max-width:760px){.chat{padding:12px}.chat-list{max-height:150px}}
+
+/* Rekap per ronde: real table, scrolls sideways on small screens. */
+.recap-wrap{overflow-x:auto;margin:0 0 16px;-webkit-overflow-scrolling:touch}
+.recap-table{border-collapse:collapse;width:100%;min-width:340px;font-size:15px}
+.recap-table th,.recap-table td{border:1px solid var(--line);padding:7px 9px;text-align:right;white-space:nowrap}
+.recap-table thead th{background:#061d20;color:var(--gold);font-size:13px}
+.recap-table tbody th{text-align:left;font-weight:650;overflow-wrap:anywhere;white-space:normal;min-width:90px}
+.recap-table tbody tr:nth-child(even){background:#ffffff0d}
+.recap-table .recap-total{font-weight:800;color:var(--gold)}
+.next-first{color:var(--mint);font-weight:650}
+@media(max-width:760px){.recap-table{font-size:14px}.recap-table th,.recap-table td{padding:6px 7px}}

@@ -199,32 +199,23 @@ public class GameTest {
             check(m.target >= 0 || !m.group.run || m.group.faces.size() <= MAX_OPEN_RUN);
         check(open6.guidance(Arrays.asList(1, 2, 3, 4, 5, 6), -1, open6.moves())
                 .contains("Open seri baru maksimal 5 kartu"));
-        // Seri penuh = ujung atas-bawah As: 2..K menjadi A-2-...-K-A
-        // (14 kartu), tetapi As bawah dan As atas tidak bisa turun
-        // sekaligus dalam satu sambung; satu ujung per giliran.
+        // Seri penuh = 2..As atau As..K, 13 kartu, terkunci (detail di
+        // seriPenuh()). Dari 2..K satu As melengkapinya jadi 13; tidak
+        // ada kartu ke-14 dan As kedua tidak bisa masuk di ujung lain.
         Game hampirPenuh = onTable(true,
                 Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 0, 0, 40);
-        Move satuAs = null;
+        Set<List<Integer>> lengkap = new HashSet<>();
         for (Move m : hampirPenuh.moves()) {
-            check(m.target < 0 || m.extended.faces.size() <= 13);
-            if (m.target == 0 && m.extended.faces.size() == 13) satuAs = m;
+            check(m.target < 0 || m.extended.faces.size() <= MAX_RUN_LENGTH);
+            if (m.target == 0) {
+                check(m.cards.size() == 1 && m.extended.faces.size() == 13
+                        && m.extended.fullRun());
+                lengkap.add(m.extended.faces);
+            }
         }
-        check(satuAs != null && satuAs.cards.size() == 1);
-        hampirPenuh.play(satuAs);
-        hampirPenuh.turn = 0;
-        hampirPenuh.hands.set(0, new ArrayList<>(Arrays.asList(0, 40)));
-        Move penuh = null;
-        for (Move m : hampirPenuh.moves())
-            if (m.target == 0 && m.extended.faces.size() == 14) penuh = m;
-        check(penuh != null && penuh.extended.faces.get(0) == 0
-                && penuh.extended.faces.get(13) == 0);
-        check(!penuh.extended.accepts(0) && !penuh.extended.accepts(JOKER));
-        // As menutup ujung jauh walau As lain sudah di ujung satunya.
-        Game aceBawah = onTable(true,
-                Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 0, 40);
-        check(aceBawah.table.get(0).accepts(0));
-        check(aceBawah.moves().stream().anyMatch(m -> m.target == 0
-                && m.extended.faces.size() == 14));
+        check(lengkap.equals(new HashSet<>(Arrays.asList(
+                Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
+                Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0)))));
         // Aturan Song (BangBoss 28 Des 2026): seri dipasang kecil ke besar.
         // Setiap seri baru dan hasil sambung harus tetap berurutan naik;
         // sambung hanya memperpanjang urutan itu, tanpa batas lima.
@@ -531,6 +522,109 @@ public class GameTest {
         }
     }
 
+
+    // BangBoss 28 Des 2026 13:36-13:37 WIB, screenshot kelompok 1 =
+    // 2♦..A♦: "untuk deck 1 itu sudah penuh, harusnya di flip tutup
+    // kartunya" + "Sudah terkunci, tidak bisa disambung" + "penuh itu
+    // 2 - As , atau As - K". Tepat dua bentuk itu saja, 13 kartu.
+    private static void seriPenuh() {
+        // Screenshot persis: 2♦=40 .. K♦=51, A♦=39. Penuh, terkunci,
+        // ter-flip (fullRun), As lain/joker tidak bisa masuk lagi.
+        List<Integer> wajik = Arrays.asList(40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 39);
+        Game shot = onTable(true, wajik, 39, JOKER, WILD_ACE, 26);
+        Group penuhWajik = shot.table.get(0);
+        check(penuhWajik.fullRun() && penuhWajik.faces.size() == 13);
+        check(penuhWajik.label().startsWith("2♦") && penuhWajik.label().endsWith("A♦"));
+        check(!penuhWajik.accepts(39) && !penuhWajik.accepts(JOKER)
+                && !penuhWajik.accepts(WILD_ACE));
+        check(shot.moves().stream().noneMatch(m -> m.target == 0));
+        check(shot.guidance(Collections.singletonList(39), 0, shot.moves())
+                .contains("terkunci"));
+        // Simetris As..K: A♥=13 .. K♥=25 juga penuh terkunci.
+        List<Integer> hati = Arrays.asList(13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25);
+        Game simetris = onTable(true, hati, 13, JOKER, 26);
+        check(simetris.table.get(0).fullRun());
+        check(simetris.table.get(0).label().startsWith("A♥")
+                && simetris.table.get(0).label().endsWith("K♥"));
+        check(!simetris.table.get(0).accepts(13)
+                && !simetris.table.get(0).accepts(JOKER));
+        check(simetris.moves().stream().noneMatch(m -> m.target == 0));
+        // Joker melengkapi rank ke-13 juga penuh terkunci ter-flip:
+        // mewakili As di atas K (2..K + joker), mewakili 2 di bawah 3
+        // pada 3♦..A♦, dan mewakili K di atas Q pada A♥..Q♥.
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            Game jokerAs = onTable(true,
+                    Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), joker, 40);
+            Move lengkapAs = extension(jokerAs, Collections.singletonList(joker));
+            // Dua penempatan sah dari 2..K: joker sebagai As bawah
+            // (As..K) atau As atas (2..As); keduanya penuh 13.
+            boolean bawah = false, atas = false;
+            for (Move m : jokerAs.moves()) {
+                if (m.target != 0 || !m.cards.equals(Collections.singletonList(joker))) continue;
+                check(m.extended.faces.size() == 13 && m.extended.fullRun());
+                bawah |= m.extended.faces.get(0) == 0 && m.extended.physical(0) == joker;
+                atas |= m.extended.faces.get(12) == 0
+                        && m.extended.physicalAt(12) == joker;
+            }
+            check(lengkapAs != null && bawah && atas);
+            Game jokerDua = onTable(true,
+                    Arrays.asList(41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 39), joker, 26);
+            Move lengkapDua = extension(jokerDua, Collections.singletonList(joker));
+            check(lengkapDua != null && lengkapDua.extended.faces.equals(wajik)
+                    && lengkapDua.extended.fullRun()
+                    && lengkapDua.extended.physical(40) == joker
+                    && lengkapDua.extended.label().startsWith("★2♦"));
+            check(!lengkapDua.extended.accepts(40)
+                    && !lengkapDua.extended.accepts(JOKER));
+            Game jokerK = onTable(true,
+                    Arrays.asList(13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24), joker, 26);
+            Move lengkapK = extension(jokerK, Collections.singletonList(joker));
+            check(lengkapK != null && lengkapK.extended.faces.equals(hati)
+                    && lengkapK.extended.fullRun()
+                    && lengkapK.extended.physical(25) == joker
+                    && lengkapK.extended.label().endsWith("★K♥"));
+        }
+        // Belum lengkap tetap open (tidak fullRun), walau satu ujungnya
+        // As: 9♥-10♥-J♥-★Q♥-K♥-A♥ dan A♥-2♥-3♥-4♥-★5♥ dari screenshot.
+        Game ujungAs = onTableJoker(Arrays.asList(21, 22, 23, 24, 25, 13), 24, JOKER, 20, 26);
+        check(!ujungAs.table.get(0).fullRun() && ujungAs.table.get(0).accepts(20));
+        check(extension(ujungAs, Collections.singletonList(20)) != null);
+        Game awalAs = onTableJoker(Arrays.asList(13, 14, 15, 16, 17), 17, JOKER, 18, 26);
+        check(!awalAs.table.get(0).fullRun() && awalAs.table.get(0).accepts(18));
+        check(extension(awalAs, Collections.singletonList(18)) != null);
+        // Bentuk lain bukan penuh: 12 kartu 2..K belum terkunci, dan
+        // seri 14 kartu As..As tidak pernah ditawarkan mesin.
+        Game duaBelas = onTable(true,
+                Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 0, 40);
+        check(!duaBelas.table.get(0).fullRun() && duaBelas.table.get(0).accepts(0));
+        for (Move m : duaBelas.moves())
+            check(m.target < 0 || m.extended.faces.size() <= 13);
+    }
+
+    // BangBoss 28 Des 2026 13:41 WIB: "untuk yg turun pertama khusus
+    // PvP harus pemain dengan angka - terkecil atau + terbesar pada
+    // ronde sebelumnya", contoh Ayu -26 tertinggi di antara Febby -33,
+    // Citra -38, Bima -60, Dewi -67. Seri dipecah urutan kursi mulai
+    // dari penurun pertama ronde sebelumnya.
+    private static void penurunPertamaPvp() {
+        // Kursi: 0 Febby -33, 1 Ayu -26, 2 Bima -60, 3 Citra -38, 4 Dewi -67.
+        check(nextFirstPlayer(new int[]{-33, -26, -60, -38, -67}, 0) == 1);
+        check(nextFirstPlayer(new int[][]{{-33, -26, -60, -38, -67}}) == 1);
+        // Plus terbesar menang atas minus terkecil.
+        check(nextFirstPlayer(new int[]{-5, 20, 100, 30, 0}, 0) == 2);
+        check(nextFirstPlayer(new int[]{150, -1, -2, -3, -4}, 3) == 0);
+        // Seri: penurun pertama sebelumnya mempertahankannya bila ikut
+        // tertinggi; bila tidak, kursi seri pertama sesudahnya yang buka.
+        check(nextFirstPlayer(new int[]{50, 50, 10, 50, 0}, 1) == 1);
+        check(nextFirstPlayer(new int[]{50, 50, 10, 50, 0}, 2) == 3);
+        check(nextFirstPlayer(new int[]{-26, -26, -60, -38, -67}, 4) == 0);
+        // Berantai antar-ronde: pemecah seri memakai penurun pertama
+        // ronde yang baru selesai, bukan selalu kursi 0.
+        check(nextFirstPlayer(new int[][]{
+                {-33, -26, -60, -38, -67},
+                {50, 10, 50, 0, -5}}) == 2);
+    }
+
     private static void finishingBonuses() {
         Game leng = deal(4);
         leng.opened[0] = true;
@@ -674,7 +768,7 @@ public class GameTest {
             for (List<Integer> hand : game.hands) for (int card : hand) left[card]--;
             for (Group group : game.table) {
                 if (group.run) check(group.faces.size() <= MAX_RUN_LENGTH
-                        && new HashSet<>(group.faces).size() >= group.faces.size() - 1);
+                        && new HashSet<>(group.faces).size() == group.faces.size());
                 for (int i = 0; i < group.faces.size(); i++) {
                     int card = group.faces.get(i);
                     left[group.physicalAt(i)]--;
@@ -718,6 +812,8 @@ public class GameTest {
         asSekopJoker();
         pokJoker();
         matikanKartu();
+        seriPenuh();
+        penurunPertamaPvp();
         scoring();
         finishingBonuses();
         skipPassedPlayers();

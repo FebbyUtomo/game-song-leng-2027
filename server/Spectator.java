@@ -27,9 +27,7 @@ final class Spectator {
             data.put("groups", game.table.stream().map(Game.Group::label).toList());
             data.put("runs", game.table.stream().map(group -> group.run).toList());
             data.put("stackedRuns", game.table.stream()
-                    .map(group -> group.run && group.faces.size() >= 2
-                            && group.faces.get(0) % 13 == 0
-                            && group.faces.get(group.faces.size() - 1) % 13 == 0)
+                    .map(Game.Group::fullRun)
                     .toList());
             data.put("scores", scores.stream().map(row -> Arrays.stream(row).boxed().toList()).toList());
             if (game.over) data.put("result", game.result());

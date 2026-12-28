@@ -5,7 +5,7 @@
 // sama: sambung TIDAK dibatasi maksimal 5 — seri boleh terus memanjang.
 // Batas 5 hanya untuk open seri baru sekali turun. Seri yang belum penuh
 // tetap tampil open semua kartunya; flip jadi tumpukan hanya bila seri
-// sudah penuh sampai ujung atas-bawah As (A-2-...-K-A).
+// sudah penuh tepat 2-As atau As-K, 13 kartu, dan terkunci.
 const fs = require('fs');
 const assert = require('assert');
 const source = fs.readFileSync(__dirname + '/../web/game.js', 'utf8');
@@ -17,6 +17,8 @@ function extract(name) {
 const matchesFor = extract('matchesFor');
 const guidanceFor = extract('guidanceFor');
 const stackInfo = extract('stackInfo');
+const recapTable = extract('recapTable');
+const nextFirstPlayer = extract('nextFirstPlayer');
 
 // Tangan screenshot: 7♠=6, 7♥=19, 7♦=45 (indeks 0,1,2), Q♣=40 (indeks 3).
 const hand = [6, 19, 45, 40];
@@ -74,12 +76,32 @@ assert(text.startsWith('Sambung kelompok 3'), text);
 // Seri belum penuh tetap open, walau sudah 5-7 kartu atau satu ujungnya As.
 assert.strictEqual(stackInfo('6♠  ★7♠  8♠  9♠  10♠', true), null, 'seri 5 belum penuh tetap open');
 assert.strictEqual(stackInfo('6♠  7♠  8♠  9♠  10♠  J♠  Q♠', true), null, 'seri 7 belum penuh tetap open');
-assert.strictEqual(stackInfo('A♠  2♠  3♠  4♠  5♠', true), null, 'baru ujung bawah As tetap open');
-assert.strictEqual(stackInfo('10♠  J♠  Q♠  K♠  A♠', true), null, 'baru ujung atas As tetap open');
-// Seri penuh ujung atas-bawah As di-flip jadi satu tumpukan berbadge.
-const fullFaces = 'A♠  2♠  3♠  4♠  5♠  6♠  7♠  8♠  9♠  10♠  J♠  Q♠  K♠  A♠';
-assert.deepStrictEqual(stackInfo(fullFaces, true),
-  {faces: fullFaces.split(/\s+/), count: 14, range: 'A♠–A♠', top: 'A♠'});
+assert.strictEqual(stackInfo('A♥  2♥  3♥  4♥  ★5♥', true), null, 'baru ujung bawah As tetap open');
+assert.strictEqual(stackInfo('9♥  10♥  J♥  ★Q♥  K♥  A♥', true), null, 'baru ujung atas As tetap open');
+assert.strictEqual(stackInfo('2♦  3♦  4♦  5♦  6♦  7♦  8♦  9♦  10♦  J♦  Q♦  K♦', true), null,
+  '12 kartu 2-K belum penuh tetap open');
+// Penuh itu 2-As atau As-K saja, 13 kartu: di-flip jadi satu tumpukan
+// berbadge ×13 dengan rentangnya (screenshot BangBoss kelompok 1).
+const fullHigh = '2♦  3♦  4♦  5♦  6♦  7♦  8♦  9♦  10♦  J♦  Q♦  K♦  A♦';
+assert.deepStrictEqual(stackInfo(fullHigh, true),
+  {faces: fullHigh.split(/\s+/), count: 13, range: '2♦–A♦', top: 'A♦'});
+const fullLow = 'A♥  2♥  3♥  4♥  5♥  6♥  7♥  8♥  9♥  10♥  J♥  Q♥  K♥';
+assert.deepStrictEqual(stackInfo(fullLow, true),
+  {faces: fullLow.split(/\s+/), count: 13, range: 'A♥–K♥', top: 'K♥'});
+// Joker melengkapi rank ke-13: tetap penuh, bintang ikut di rentang.
+const fullJokerTop = '2♦  3♦  4♦  5♦  6♦  7♦  8♦  9♦  10♦  J♦  Q♦  K♦  ★A♦';
+assert.deepStrictEqual(stackInfo(fullJokerTop, true),
+  {faces: fullJokerTop.split(/\s+/), count: 13, range: '2♦–★A♦', top: '★A♦'});
+const fullJokerLow = '★2♦  3♦  4♦  5♦  6♦  7♦  8♦  9♦  10♦  J♦  Q♦  K♦  A♦';
+assert.deepStrictEqual(stackInfo(fullJokerLow, true),
+  {faces: fullJokerLow.split(/\s+/), count: 13, range: '★2♦–A♦', top: 'A♦'});
+const fullJokerK = 'A♥  2♥  3♥  4♥  5♥  6♥  7♥  8♥  9♥  10♥  J♥  Q♥  ★K♥';
+assert.deepStrictEqual(stackInfo(fullJokerK, true),
+  {faces: fullJokerK.split(/\s+/), count: 13, range: 'A♥–★K♥', top: '★K♥'});
+// Bentuk lama 14 kartu As..As bukan seri penuh lagi.
+assert.strictEqual(stackInfo(
+  'A♠  2♠  3♠  4♠  5♠  6♠  7♠  8♠  9♠  10♠  J♠  Q♠  K♠  A♠', true), null,
+  '14 kartu As-As bukan tumpukan');
 assert.strictEqual(stackInfo('7♠  7♥  7♣  7♦  7♥', false), null, 'pok bukan tumpukan seri');
 // Matikan kartu (BangBoss 28 Des 2026): 5♠-6♠-7♠-★(8♠) di meja, kartu
 // 8♠=7 mati (tidak ada langkah untuknya), cuma 9♠=8 yang bisa masuk.
@@ -112,4 +134,30 @@ valid = matchesFor([joinLow, joinHigh], shotHand, new Set([0]), 0);
 assert.deepStrictEqual(valid, [joinLow], '2♦ saja tetap bisa menyambung');
 valid = matchesFor([joinLow, joinHigh], shotHand, new Set([1]), 0);
 assert.deepStrictEqual(valid, [joinHigh], 'K♦ saja tetap bisa menyambung');
-console.log('Pok, pok joker, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, dan flip tumpukan lulus.');
+// Rekap per ronde = tabel sungguhan (BangBoss 28 Des 2026): baris per
+// pemain urut peringkat total, kolom Ronde 1..total ronde + Total,
+// ronde belum dimainkan bertanda —.
+const recapNames = ['Febby', 'Ayu', 'Bima', 'Citra', 'Dewi'];
+const recapScores = [[-33, -26, -60, -38, -67]];
+assert.deepStrictEqual(recapTable(recapNames, recapScores, 5), {
+  headers: ['Pemain', 'Ronde 1', 'Ronde 2', 'Ronde 3', 'Ronde 4', 'Ronde 5', 'Total'],
+  rows: [
+    {name: 'Ayu', cells: ['-26', '—', '—', '—', '—'], total: '-26'},
+    {name: 'Febby', cells: ['-33', '—', '—', '—', '—'], total: '-33'},
+    {name: 'Citra', cells: ['-38', '—', '—', '—', '—'], total: '-38'},
+    {name: 'Bima', cells: ['-60', '—', '—', '—', '—'], total: '-60'},
+    {name: 'Dewi', cells: ['-67', '—', '—', '—', '—'], total: '-67'},
+  ]});
+const recap2 = recapTable(recapNames, [...recapScores, [50, 10, 50, 0, -5]], 5);
+assert.deepStrictEqual(recap2.rows[0],
+  {name: 'Febby', cells: ['-33', '50', '—', '—', '—'], total: '17'});
+assert.deepStrictEqual(recap2.rows.map(r => r.name),
+  ['Febby', 'Bima', 'Ayu', 'Citra', 'Dewi']);
+// Penurun pertama PvP ronde berikutnya = poin tertinggi ronde
+// sebelumnya; seri dipecah urutan kursi dari penurun pertama sebelumnya.
+assert.strictEqual(nextFirstPlayer(recapScores), 1, 'Ayu -26 tertinggi turun pertama');
+assert.strictEqual(nextFirstPlayer([[-5, 20, 100, 30, 0]]), 2, 'plus terbesar');
+assert.strictEqual(nextFirstPlayer([[50, 50, 10, 50, 0]]), 0, 'seri: kursi 0 mempertahankan');
+assert.strictEqual(nextFirstPlayer([[-33, -26, -60, -38, -67], [50, 10, 50, 0, -5]]), 2,
+  'seri berantai dari penurun pertama ronde sebelumnya');
+console.log('Pok, pok joker, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, dan penurun pertama PvP lulus.');

@@ -109,11 +109,15 @@ public final class RoomTest {
         State current = send(host, START, 0);
         Set<String> deals = new HashSet<>();
         int[][] scores = new int[rounds][SEATS];
+        int first = 0;
         for (int r = 0; r < rounds; r++) {
             check(current.roundNumber() == r + 1 && current.rounds == rounds);
             check(current.game.expandedExtensions);
             check(deals.add(current.game.matchId) && current.tableId.equals(host.tableId));
-            check(current.game.passes == 0 && !current.game.passed[0] && current.game.turn == 0);
+            // PvP: ronde 1 dibuka host; ronde berikutnya dibuka pemain
+            // berpoin tertinggi ronde sebelumnya (Game.nextFirstPlayer).
+            check(current.game.passes == 0 && !current.game.passed[first]
+                    && current.game.turn == first);
             for (List<Integer> hand : current.game.hands) check(hand.size() == 20);
             for (State player : players) {
                 State view = send(player, POLL, 0);
@@ -148,6 +152,7 @@ public final class RoomTest {
             check(current.scores.length == r + 1 && current.roundNumber() == r + 1);
             for (int p = 0; p < SEATS; p++) scores[r][p] = current.game.points(p);
             check(Arrays.deepEquals(Arrays.copyOf(scores, r + 1), current.scores));
+            first = Game.nextFirstPlayer(scores[r], first);
             State previous = current;
             clock.addAndGet(BREAK_SECONDS * 1000 - 1);
             check(send(previous, POLL, 0) == null);

@@ -390,6 +390,7 @@ public final class RoomServer {
         final Deque<ChatMsg> chats = new ArrayDeque<>();
         final long[] lastChatAt = new long[SEATS];
         int chatRevision;
+        int firstPlayer;
         int revision = 1;
         long finishedAt;
         Game game;
@@ -424,7 +425,14 @@ public final class RoomServer {
         private static final long TIMEOUT = 120_000L;
 
         void deal() {
+            // PvP: round 1 is opened by the host (seat 0); every later
+            // round is opened by the previous round's highest scorer
+            // (BangBoss, 28 Dec 2026). Solo/computer mode never reaches
+            // this room server, so it keeps its current first player.
+            if (!scores.isEmpty())
+                firstPlayer = Game.nextFirstPlayer(scores.get(scores.size() - 1), firstPlayer);
             game = new Game(RANDOM, names, scores.size() + 1);
+            game.turn = firstPlayer;
             game.expandedExtensions = expandedExtensions;
             revision++;
         }

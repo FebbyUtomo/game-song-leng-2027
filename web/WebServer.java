@@ -244,12 +244,11 @@ public final class WebServer {
         }
     }
 
-    // Display only: a run flips into a stack only once it is full, with an
-    // Ace at both ends (A-2-...-K-A). Anything shorter stays open.
+    // Display only: a run flips into a stack only once it is full and
+    // locked, exactly 2..Ace or Ace..K (13 ranks). Anything else, however
+    // long, stays open with every card visible.
     static boolean stackedRun(Game game, Game.Group group) {
-        return group.run && group.faces.size() >= 2
-                && group.faces.get(0) % 13 == 0
-                && group.faces.get(group.faces.size() - 1) % 13 == 0;
+        return group.fullRun();
     }
 
     static String jokerPlacement(Game game, Game.Move move) {

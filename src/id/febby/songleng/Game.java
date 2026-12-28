@@ -14,11 +14,13 @@ import java.util.Set;
 
 final class Game implements Serializable {
     // Opening a new run drops at most five cards at once. Extending a run
-    // already on the table has no five-card cap (BangBoss, 28 Dec 2026);
-    // a run only stops when both ends are Aces: A-2-...-K-A, fourteen
-    // positions with an Ace at each end (BangBoss, 28 Dec 2026).
+    // already on the table has no five-card cap (BangBoss, 28 Dec 2026).
+    // A run is full and locked at exactly thirteen ranks, in one of two
+    // forms only: 2..Ace (Ace high) or Ace..K (Ace low). "penuh itu
+    // 2 - As , atau As - K" (BangBoss, 28 Dec 2026 13:37 WIB). No second
+    // Ace can be added at the other end, so a 14-card run never forms.
     static final int MAX_OPEN_RUN = 5;
-    static final int MAX_RUN_LENGTH = 14;
+    static final int MAX_RUN_LENGTH = 13;
     static final int JOKER = 52;
     // Zero is the A♠ face in a sequence. Both physical A♠ cards are wild.
     static final int WILD_ACE = 53;
@@ -104,6 +106,30 @@ final class Game implements Serializable {
         if (first) reserve.addAll(jokers.subList(PLAYERS, jokers.size()));
     }
 
+    // PvP only (BangBoss, 28 Dec 2026): the next round is opened by the
+    // player with the highest points in the previous round (smallest
+    // minus / biggest plus). Ties are broken deterministically by
+    // scanning seats starting from the previous round's first player,
+    // so that player keeps the lead on a tie and otherwise the earliest
+    // tied seat after them opens. Round 1 keeps seat 0 (the host).
+    static int nextFirstPlayer(int[] previousScores, int previousFirst) {
+        int best = previousFirst;
+        for (int offset = 1; offset < PLAYERS; offset++) {
+            int seat = (previousFirst + offset) % PLAYERS;
+            if (previousScores[seat] > previousScores[best]) best = seat;
+        }
+        return best;
+    }
+
+    // First player of the round after the completed scores, replaying
+    // the tie-break from round 1 (seat 0). Display clients use this to
+    // name who opens next; the room server applies the same rule.
+    static int nextFirstPlayer(int[][] completedScores) {
+        int first = 0;
+        for (int[] row : completedScores) first = nextFirstPlayer(row, first);
+        return first;
+    }
+
     static boolean hasJoker(List<Integer> cards) {
         return cards.contains(JOKER) || cards.contains(WILD_ACE);
     }
@@ -128,9 +154,9 @@ final class Game implements Serializable {
             if (wildFace >= 0) jokers.put(wildFace, wildCard);
         }
 
-        // Joker positions are keyed by represented face. A full run holds
-        // an Ace at both ends, so the high Ace uses face + 54 as its key to
-        // stay distinct from the low Ace.
+        // Joker positions are keyed by represented face. A joker standing
+        // for the high Ace (2..Ace) uses face + 54 as its key, distinct
+        // from a low Ace (Ace..K).
         static int jokerKey(int face, boolean highAce) {
             return highAce ? face + 54 : face;
         }
@@ -162,6 +188,15 @@ final class Game implements Serializable {
             return s.toString();
         }
 
+        // Full and locked: exactly 2..Ace or Ace..K, thirteen ranks.
+        // The display flips such a run into one stacked card.
+        boolean fullRun() {
+            if (!run || faces.size() != MAX_RUN_LENGTH) return false;
+            int first = faces.get(0) % 13;
+            int last = faces.get(faces.size() - 1) % 13;
+            return (first == 1 && last == 0) || (first == 0 && last == 12);
+        }
+
         boolean accepts(int card) {
             return accepts(card, true);
         }
@@ -175,10 +210,10 @@ final class Game implements Serializable {
             if (first / 13 != card / 13 || faces.size() >= MAX_RUN_LENGTH) return false;
             int low = first % 13;
             int next = low + faces.size();
-            // An Ace may close the far end even if the other Ace already
-            // sits at this end; every other face stays unique in a run.
-            boolean aceAtOneEnd = low == 0 ^ next - 1 == 13;
-            if (faces.contains(card) && !(card % 13 == 0 && aceAtOneEnd)) return false;
+            // Every face stays unique in a run: once 2..Ace or Ace..K is
+            // complete (13 ranks) the run is full and locked, so the
+            // other Ace never joins at the far end.
+            if (faces.contains(card)) return false;
             return card % 13 == low - 1 || (next <= 13 && card % 13 == next % 13);
         }
 
@@ -424,6 +459,8 @@ final class Game implements Serializable {
     String guidance(List<Integer> cards, int target, List<Move> options) {
         if (target >= 0) {
             Group group = table.get(target);
+            if (group.fullRun())
+                return "Seri penuh (2–As atau As–K) sudah terkunci, tidak bisa disambung. Pilih kelompok lain.";
             if (cards.size() > 1 && !group.run) return "Sambung satu kartu senilai saja.";
             if (cards.size() > 1 && !expandedExtensions) return "Meja versi lama: sambung satu kartu saja.";
             if (cards.size() > 2) return "Sambung maksimal dua kartu sekali giliran. Turunkan seri baru (maksimal 5 kartu) untuk tiga kartu atau lebih.";
