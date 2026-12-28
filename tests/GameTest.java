@@ -916,6 +916,41 @@ public class GameTest {
         }
     }
 
+    // BangBoss 28 Dec 2026 14:15 WIB, screenshot Ronde 3/3 meja kosong,
+    // terpilih A♣2♣3♣A♠★, guidance "Siap: A♣ 2♣ 3♣ ★4♣": "untuk menu
+    // petunjuk. harusnya joker tidak usah dimasukkan kalo sudah
+    // terpenuhi minimal seri atau POK nya". Petunjuk menyarankan
+    // kombinasi minimal tanpa joker; joker hanya masuk saran bila
+    // dibutuhkan melengkapi minimal. Langkah manual tetap sah.
+    private static void petunjukJoker() {
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            Game shot = deal(26, 27, 28, joker, 40);
+            Move suggested = hint(shot.moves());
+            check(suggested.group.run
+                    && suggested.cards.equals(Arrays.asList(26, 27, 28)));
+            // Manual: A♣2♣3♣★4♣ tetap langkah sah pilihan pemain sendiri.
+            check(shot.moves().stream().anyMatch(m -> m.cards.size() == 4
+                    && m.cards.contains(joker)));
+            // Pok minimal tanpa joker: 7♠7♥7♦ disarankan, joker disimpan.
+            Game pok = deal(6, 19, 45, joker, 40);
+            pok.opened[0] = true;
+            Move pokHint = hint(pok.moves());
+            check(!pokHint.group.run
+                    && pokHint.cards.equals(Arrays.asList(6, 19, 45)));
+            // Joker memang dibutuhkan: Pok 2 kartu + joker.
+            Game needPok = deal(6, 19, joker, 40);
+            needPok.opened[0] = true;
+            Move needPokHint = hint(needPok.moves());
+            check(!needPokHint.group.run && needPokHint.cards.size() == 3
+                    && needPokHint.cards.contains(joker));
+            // Joker memang dibutuhkan: seri A♣3♣ + joker jadi A♣★2♣3♣.
+            Game needRun = deal(26, 28, joker, 40);
+            Move needRunHint = hint(needRun.moves());
+            check(needRunHint.group.run && needRunHint.cards.size() == 3
+                    && needRunHint.cards.contains(joker));
+        }
+    }
+
     public static void main(String[] args) {
         String[] names = {" Eka ", "Ayu", "Bima", "Citra", "Dian"};
         Game named = new Game(new Random(2), names);
@@ -946,6 +981,7 @@ public class GameTest {
         prioritasPok();
         pokScreenshot1404();
         jokerTunggalSemuaPilihan();
+        petunjukJoker();
         seriPenuh();
         penurunPertamaPvp();
         scoring();

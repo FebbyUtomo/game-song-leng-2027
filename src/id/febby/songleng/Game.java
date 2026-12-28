@@ -470,8 +470,22 @@ final class Game implements Serializable {
     }
 
     static Move hint(List<Move> options) {
+        // Petunjuk must not spend a joker when the minimum seri/Pok is
+        // already met without one (BangBoss, 28 Dec 2026 14:15 WIB):
+        // A♣2♣3♣ is a legal run, so the hint is those three cards, not
+        // A♣2♣3♣★4♣. A joker only enters the suggestion when it is
+        // needed to complete the minimum (2 same-rank + joker Pok, or
+        // a two-card run + joker). Manual play is unchanged: players
+        // may still drop the joker if they choose it themselves. The
+        // opening SONG (all 20 cards at once) always wins.
         Move best = null;
+        boolean plainGroup = false;
         for (Move m : options) {
+            if (m.openingSong()) return m;
+            if (m.target < 0 && !hasJoker(m.cards)) plainGroup = true;
+        }
+        for (Move m : options) {
+            if (plainGroup && hasJoker(m.cards)) continue;
             if (best == null || m.cards.size() > best.cards.size()
                     || (m.cards.size() == best.cards.size() && hasJoker(best.cards)
                     && !hasJoker(m.cards))) best = m;
