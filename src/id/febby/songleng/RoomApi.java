@@ -9,7 +9,10 @@ import java.util.List;
 import java.util.Locale;
 
 final class RoomApi {
-    static final int CREATE = 1, JOIN = 2, POLL = 3, START = 4, PLAY = 5, LEAVE = 6;
+    static final int CREATE = 1, JOIN = 2, POLL = 3, START = 4, PLAY = 5, LEAVE = 6, READY = 7, KICK = 8;
+    // CREATE carries visibility in the revision field: 1 = Umum (listed),
+    // 2 = Private, 0 = old client (treated Private, the safe default).
+    static final int VIS_PUBLIC = 1, VIS_PRIVATE = 2;
     static final int SEATS = Game.PLAYERS;
     static final int MIN_ROUNDS = 3, DEFAULT_ROUNDS = 5, MAX_ROUNDS = 10;
     static final int BREAK_SECONDS = 15;
@@ -37,6 +40,8 @@ final class RoomApi {
         int rounds = 1;
         int[][] scores = new int[0][SEATS];
         long startedAt, roundStartedAt, finishedAt; // epoch ms, 0 = server lama
+        boolean publicRoom;
+        final boolean[] ready = new boolean[SEATS];
 
         boolean finished() {
             return game != null && game.over && (rounds == 1 || scores.length == rounds);
@@ -92,6 +97,47 @@ final class RoomApi {
         }
     }
 
+    static final class PublicRoom {
+        private final String code, host;
+        private final int players, rounds;
+        PublicRoom(String code, String host, int players, int rounds) {
+            this.code = code; this.host = host; this.players = players; this.rounds = rounds;
+        }
+        String code() { return code; }
+        String host() { return host; }
+        int players() { return players; }
+        int rounds() { return rounds; }
+    }
+
+    // Public lobby list: code, host name, seats taken, rounds. Never a
+    // seat token, hand card, or chat content.
+    static List<PublicRoom> publicRooms(String server) throws IOException {
+        HttpURLConnection http = (HttpURLConnection) new URL(server + "/song-leng/rooms").openConnection();
+        http.setInstanceFollowRedirects(false);
+        http.setConnectTimeout(6000);
+        http.setReadTimeout(8000);
+        http.setRequestMethod("POST");
+        http.setDoOutput(true);
+        http.setRequestProperty("Content-Type", "application/octet-stream");
+        http.setFixedLengthStreamingMode(0);
+        try {
+            try (OutputStream stream = http.getOutputStream()) { }
+            if (http.getResponseCode() == 429) throw new Rejected("Terlalu sering memuat daftar ruang. Coba lagi sebentar.");
+            if (http.getResponseCode() != 200) throw new IOException();
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(http.getInputStream()))) {
+                if (in.readUnsignedByte() != VERSION) throw new IOException();
+                int count = in.readUnsignedByte();
+                List<PublicRoom> rooms = new ArrayList<>();
+                for (int i = 0; i < count; i++)
+                    rooms.add(new PublicRoom(in.readUTF(), in.readUTF(),
+                            in.readUnsignedByte(), in.readUnsignedByte()));
+                return rooms;
+            }
+        } finally {
+            http.disconnect();
+        }
+    }
+
     static State parse(DataInputStream in) throws IOException {
         if (in.readUnsignedByte() != VERSION) throw new IOException();
         String error = in.readUTF();
@@ -104,7 +150,9 @@ final class RoomApi {
         state.revision = in.readInt();
         for (int i = 0; i < SEATS; i++) state.names[i] = in.readUTF();
         if (in.readBoolean()) state.game = readGame(in, state);
+        in.mark(1);
         int rounds = in.read();
+        if (rounds == 1) { in.reset(); rounds = -1; } // timing marker, 1-round room
         if (rounds != -1) {
             if (rounds < MIN_ROUNDS || rounds > MAX_ROUNDS) throw new IOException();
             state.rounds = rounds;
@@ -116,13 +164,30 @@ final class RoomApi {
             for (int[] row : state.scores)
                 for (int i = 0; i < SEATS; i++) row[i] = in.readInt();
         }
-        // Older servers end the response after scores. Move indices must agree.
-        if (state.game != null) state.game.expandedExtensions = in.read() == EXTENSION_RULES;
+        // Older servers end the response after scores. Move indices must
+        // agree. The expanded-rules byte (0 or 2) is present whenever the
+        // rounds block is, lobby included; peek so a timing marker (1)
+        // from a server without it is not consumed.
+        if (rounds != -1) {
+            in.mark(1);
+            int expanded = in.read();
+            if (expanded == 0 || expanded == EXTENSION_RULES) {
+                if (state.game != null)
+                    state.game.expandedExtensions = expanded == EXTENSION_RULES;
+            } else in.reset();
+        }
         // Result-image timing appended by newer servers (marker byte 1).
+        in.mark(1);
         if (in.read() == 1) {
             state.startedAt = in.readLong();
             state.roundStartedAt = in.readLong();
             state.finishedAt = in.readLong();
+        } else in.reset();
+        // Lobby info appended by newer servers (marker byte 2): visibility
+        // plus per-seat ready flags. Old servers simply end the response.
+        if (in.read() == 2) {
+            state.publicRoom = in.readBoolean();
+            for (int i = 0; i < SEATS; i++) state.ready[i] = in.readBoolean();
         }
         return state;
     }

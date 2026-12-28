@@ -12,6 +12,10 @@ public final class WebTest {
         return m.group(1);
     }
 
+    private static State send(String server, State s, int action, int move) throws Exception {
+        return call(server, action, s.code, s.token, "", s.revision, move);
+    }
+
     private static String send(WebServer web, String view, String op) throws Exception {
         return web.command(Map.of("op", op, "id", field(view, "id"), "revision", field(view, "revision"),
                 "move", op.equals("play") ? field(view, "hint") : "-1"));
@@ -36,12 +40,45 @@ public final class WebTest {
         } catch (Rejected expected) { }
     }
 
+    private static void lobbyWeb(WebServer web, java.util.concurrent.atomic.AtomicLong clock)
+            throws Exception {
+        clock.addAndGet(61_000);
+        String host = web.command(Map.of("op","create","player","HostWeb","visibility","public"));
+        String code = field(host, "code");
+        if (!host.contains("\"publicRoom\":true")) throw new AssertionError(host);
+        String list = web.command(Map.of("op","rooms"));
+        if (!list.contains(code) || !list.contains("HostWeb") || list.contains("token"))
+            throw new AssertionError(list);
+        String priv = web.command(Map.of("op","create","player","HostPriv","visibility","private"));
+        if (web.command(Map.of("op","rooms")).contains(field(priv, "code")))
+            throw new AssertionError("Private room listed");
+        String guest = web.command(Map.of("op","join","code",code,"player","TamuWeb"));
+        String ready = web.command(Map.of("op","ready","id",field(guest,"id"),
+                "revision",field(guest,"revision"),"move","1"));
+        if (!ready.contains("\"ready\":[true,true")) throw new AssertionError(ready);
+        String hostView = send(web, host, "poll");
+        String kicked = web.command(Map.of("op","kick","id",field(hostView,"id"),
+                "revision",field(hostView,"revision"),"move","1"));
+        if (kicked.contains("TamuWeb")) throw new AssertionError(kicked);
+        try {
+            send(web, guest, "poll");
+            throw new AssertionError("Kicked guest still polls");
+        } catch (Rejected e) {
+            if (!e.getMessage().equals("Kamu dikeluarkan host dari ruang ini."))
+                throw new AssertionError(e.getMessage());
+        }
+        send(web, kicked, "leave");
+        send(web, priv, "leave");
+        System.out.println("Web lobby umum/private/siap/kick passed");
+    }
+
     private static void mixed(WebServer web, String server) throws Exception {
         String lobby = web.command(Map.of("op","create","player","Web"));
         String code = field(lobby, "code");
         State[] android = new State[SEATS];
         for (int i = 1; i < SEATS; i++)
             android[i] = call(server, JOIN, code, "", "Android " + i, 0, 0);
+        for (int i = 1; i < SEATS; i++) send(server, android[i], READY, 1);
         String view = send(web, send(web, lobby, "poll"), "start");
         if (view.contains(android[1].token) || !field(view,"expanded").equals("true"))
             throw new AssertionError("Unexpected web snapshot");
@@ -87,6 +124,7 @@ public final class WebTest {
         for (String op : List.of("start","leave","play","next","poll"))
             if (!web.command(Map.of("op",op,"id",field(lobby,"stream"),"code",code)).equals("{\"closed\":true}"))
                 throw new AssertionError(op);
+        for (int i = 1; i < SEATS; i++) send(server, clients[i], READY, 1);
         State state = call(server, START, code, clients[0].token, "", 0, 0);
         for (int round = 1; round <= 3; round++) {
             String view = watch(web, clients);
@@ -202,6 +240,7 @@ public final class WebTest {
             String server = "http://127.0.0.1:" + rooms.start();
             WebServer web = new WebServer(server + "/");
             solo(web);
+            lobbyWeb(new WebServer(rooms), clock);
             // Bundled mode is the Render deploy: chat without an HTTP hop.
             chat(new WebServer(rooms), clock);
             mixed(web, server);

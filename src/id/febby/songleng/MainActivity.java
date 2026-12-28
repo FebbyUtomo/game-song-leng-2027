@@ -521,6 +521,20 @@ public class MainActivity extends Activity {
         rounds.setContentDescription("Jumlah ronde saat membuat ruang");
         form.addView(label("Jumlah ronde • hanya untuk Buat ruang", 13, GOLD));
         form.addView(rounds, FILL, dp(48));
+        Spinner visibility = new Spinner(this);
+        ArrayAdapter<String> visAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item,
+                Arrays.asList("Umum — tampil di daftar, siapa pun bisa gabung",
+                        "Private — hanya lewat kode/link"));
+        visAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        visibility.setAdapter(visAdapter);
+        visibility.setContentDescription("Jenis ruang saat membuat ruang");
+        form.addView(label("Jenis ruang • hanya untuk Buat ruang", 13, GOLD));
+        form.addView(visibility, FILL, dp(48));
+        TextView publicList = label("Lihat ruang umum menunggu pemain", 14, GOLD);
+        publicList.setBackground(box(0x26000000, themeColor(2), 12));
+        publicList.setPadding(dp(8), dp(12), dp(8), dp(12));
+        form.addView(publicList, FILL, AUTO);
         CheckBox legacy = new CheckBox(this);
         legacy.setText("Gabung dengan kode server lama");
         legacy.setOnCheckedChangeListener((button, checked) -> code.setInputType(checked
@@ -531,6 +545,57 @@ public class MainActivity extends Activity {
                 .setView(scroll).setNegativeButton("Batal", null)
                 .setNeutralButton("Buat ruang", null).setPositiveButton("Gabung", null).create();
         dialog.show();
+        publicList.setOnClickListener(v -> {
+            String url = server.getText().toString().trim().replaceAll("/+$", "");
+            android.net.Uri uri = android.net.Uri.parse(url);
+            if (!url.startsWith("https://") || TextUtils.isEmpty(uri.getHost())) {
+                server.setError("Isi alamat server HTTPS yang tepercaya.");
+                server.requestFocus();
+                return;
+            }
+            String player;
+            try { player = RoomApi.name(name.getText().toString()); }
+            catch (RoomApi.Rejected e) {
+                name.setError("Isi nama pemain dulu, lalu pilih ruang umum.");
+                name.requestFocus();
+                return;
+            }
+            publicList.setText("Memuat daftar ruang…");
+            new Thread(() -> {
+                try {
+                    List<RoomApi.PublicRoom> rooms = RoomApi.publicRooms(url);
+                    runOnUiThread(() -> {
+                        publicList.setText("Lihat ruang umum menunggu pemain");
+                        if (rooms.isEmpty()) {
+                            Toast.makeText(this, "Belum ada ruang umum yang menunggu.",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        String[] items = new String[rooms.size()];
+                        for (int i = 0; i < rooms.size(); i++) {
+                            RoomApi.PublicRoom r = rooms.get(i);
+                            items[i] = "Ruang " + r.code() + " • Host " + r.host()
+                                    + " • " + r.players() + "/5 • " + r.rounds() + " ronde";
+                        }
+                        new AlertDialog.Builder(this).setTitle("Ruang umum menunggu pemain")
+                                .setItems(items, (d, which) -> {
+                                    dialog.dismiss();
+                                    getPreferences(MODE_PRIVATE).edit().putString("server", url)
+                                            .putString("onlineName", player).apply();
+                                    room = new RoomSession(url, null);
+                                    room.attach(this::roomChanged);
+                                    room.send(RoomApi.JOIN, rooms.get(which).code(), player, -1);
+                                }).setNegativeButton("Batal", null).show();
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        publicList.setText("Lihat ruang umum menunggu pemain");
+                        Toast.makeText(this, "Daftar ruang belum bisa dimuat. Coba lagi sebentar.",
+                                Toast.LENGTH_LONG).show();
+                    });
+                }
+            }).start();
+        });
         for (int id : new int[]{AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE}) {
             dialog.getButton(id).setOnClickListener(v -> {
                 String url = server.getText().toString().trim().replaceAll("/+$", "");
@@ -562,7 +627,9 @@ public class MainActivity extends Activity {
                 room = new RoomSession(url, null);
                 room.attach(this::roomChanged);
                 room.send(join ? RoomApi.JOIN : RoomApi.CREATE, invite, player,
-                        join ? -1 : RoomApi.MIN_ROUNDS + rounds.getSelectedItemPosition());
+                        join ? -1 : RoomApi.MIN_ROUNDS + rounds.getSelectedItemPosition(),
+                        join ? 0 : visibility.getSelectedItemPosition() == 0
+                                ? RoomApi.VIS_PUBLIC : RoomApi.VIS_PRIVATE);
             });
         }
     }
@@ -618,6 +685,8 @@ public class MainActivity extends Activity {
         screen.addView(label(state.code, 32, GOLD), FILL, dp(58));
         screen.addView(label(state.rounds > 1 ? state.rounds + " ronde • APK 1.5 atau lebih baru"
                 : "Meja versi lama • 1 ronde", 14, MINT), FILL, AUTO);
+        screen.addView(label(state.publicRoom ? "Ruang Umum — tampil di daftar halaman awal"
+                : "Ruang Private — hanya lewat kode/link", 13, GOLD), FILL, AUTO);
         button(row(50), "Bagikan undangan", false, 1, () -> {
             String base = room.server.replaceAll("/+$", "");
             Intent invite = new Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -633,21 +702,43 @@ public class MainActivity extends Activity {
         screen.addView(label("PEMAIN   " + state.count() + " / " + PLAYERS, 15, MINT), FILL, dp(40));
         for (int i = 0; i < PLAYERS; i++) {
             String title = state.names[i].isEmpty() ? "Menunggu…" : state.names[i];
-            if (i == 0) title += " • Pembuat";
+            if (i == 0) title += " • Pembuat • Siap";
+            else if (!state.names[i].isEmpty())
+                title += state.ready[i] ? " • Siap ✓" : " • Belum siap";
             if (i == me()) title += " • Kamu";
-            cell(row(38), label(title, 15, i == me() ? GOLD : IVORY), 1);
+            LinearLayout line = row(44);
+            cell(line, label(title, 15, i == me() ? GOLD : IVORY), 1);
+            if (me() == 0 && i != 0 && !state.names[i].isEmpty()) {
+                int target = i;
+                String targetName = state.names[i];
+                button(line, "Kick", false, .35f, () -> new AlertDialog.Builder(this)
+                        .setTitle("Keluarkan pemain?")
+                        .setMessage("Keluarkan " + targetName + " dari ruang ini?")
+                        .setNegativeButton("Batal", null)
+                        .setPositiveButton("Kick", (d, w) ->
+                                room.send(RoomApi.KICK, "", "", target)).show());
+            }
         }
         if (room.offline) screen.addView(label("Menyambungkan kembali…", 14, GOLD));
+        boolean allReady = state.count() == PLAYERS;
+        for (int i = 1; i < PLAYERS; i++) allReady &= state.ready[i];
         if (me() == 0) button(row(55), "Mulai permainan", true, 1,
-                state.count() < PLAYERS || room.sending || room.offline ? null :
+                !allReady || room.sending || room.offline ? null :
                         () -> room.send(RoomApi.START, "", "", -1));
-        else screen.addView(label("Menunggu pembuat memulai.", 14, MINT));
+        else {
+            boolean mine = state.ready[me()];
+            button(row(55), mine ? "Batal siap" : "Siap", true, 1,
+                    room.sending || room.offline ? null :
+                            () -> room.send(RoomApi.READY, "", "", mine ? 0 : 1));
+            screen.addView(label(mine ? "Menunggu semua siap dan host memulai."
+                    : "Tekan Siap bila sudah siap bermain.", 14, MINT));
+        }
         button(row(50), "Keluar", false, 1, this::menu);
     }
 
     private void rules() {
         new AlertDialog.Builder(this).setTitle("Cara bermain")
-            .setMessage("TUJUAN & GILIRAN\n• 5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.\n• Habiskan kartumu duluan untuk menang ronde.\n• Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.\n• Tidak ada langkah? Tekan Lewat dan tunggu hasil ronde.\n• Bila semua sudah lewat, sisa kartu paling sedikit menang. Sama berarti seri.\n\nPEMBAGIAN KARTU\n• Dua dek, 108 kartu. Delapan kartu disisihkan.\n• Ronde pertama: 19 kartu biasa + 1 joker per pemain.\n• Mulai ronde kedua, semua 108 kartu dikocok bersama.\n\nBUKA KELOMPOK BARU\n• Seri: 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 sekali turun.\n• As boleh di awal (A-2-3) atau akhir (Q-K-A), tidak di tengah.\n• Pok: 3–4 kartu sama angka, lambang harus berbeda.\n• Pok juga boleh 2 kartu sama angka berbeda lambang + 1 joker.\n• Seri baru boleh memakai maksimal satu joker.\n\nJOKER\n• Ada 6 kartu pengganti: 2 JOKER WARNA ★, 2 JOKER HITAM ☆, 2 As Sekop A♠★.\n• As hati, keriting, wajik adalah As biasa. Hanya As Sekop yang jadi joker.\n• Nilai joker tidak bergeser: 5-6-★ berarti joker = 7, berikutnya 8.\n• Matikan kartu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, berikutnya cuma 9♠.\n• Di bawah: ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.\n\nSAMBUNG\n• Ketuk kelompok di meja untuk menyambung.\n• Seri disambung maksimal 2 kartu, di satu ujung saja: atas atau bawah.\n• Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥. Tidak bisa dibagi dua ujung.\n• Sambung tidak dibatasi 5 kartu. Batas 5 hanya untuk open seri baru.\n• Pok disambung satu kartu senilai, termasuk kartu sama dari dek kedua.\n• Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok.\n• Kartu itu baru bisa menyambung seri bila ditemani pendampingnya, mis. 4♠+5♠.\n• Joker tunggal menampilkan semua pilihan seri dan Pok. Kamu yang memilih.\n\nSERI PENUH\n• Seri penuh = 2–As atau As–K, total 13 kartu.\n• Seri penuh terkunci, tidak bisa disambung lagi.\n• Tampil ter-flip jadi satu tumpukan ×13 beserta rentangnya.\n• Ketuk untuk mengintip, ketuk lagi untuk melipat.\n\nPOIN & MENANG\n• Kartu tersisa mengurangi poin: joker −50, A/J/Q/K −10, lainnya sesuai angka.\n• Habis dengan sambungan: LENG +50.\n• Habis dengan kelompok baru: SONG +100.\n• Semua 20 kartu habis pada giliran pertama: SONG awal +150.\n\nMAIN ONLINE\n• Ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya.\n• Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.\n• Hasil ronde bisa disimpan jadi gambar dan dibagikan.\n\nTEMA & SUARA\n• Empat tema meja bisa dipilih dan tersimpan di perangkat.\n• Tombol Suara/Senyap mengatur bunyi dan getar.\n\nSemua kartu tangan tampil terang. Petunjuk memilihkan langkah: kartu sarannya menyala dan naik, kartu lain meredup selama mode Petunjuk. Ketuk kartu sendiri atau Batal untuk kembali normal.")
+            .setMessage("TUJUAN & GILIRAN\n• 5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.\n• Habiskan kartumu duluan untuk menang ronde.\n• Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.\n• Tidak ada langkah? Tekan Lewat dan tunggu hasil ronde.\n• Bila semua sudah lewat, sisa kartu paling sedikit menang. Sama berarti seri.\n\nPEMBAGIAN KARTU\n• Dua dek, 108 kartu. Delapan kartu disisihkan.\n• Ronde pertama: 19 kartu biasa + 1 joker per pemain.\n• Mulai ronde kedua, semua 108 kartu dikocok bersama.\n\nBUKA KELOMPOK BARU\n• Seri: 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 sekali turun.\n• As boleh di awal (A-2-3) atau akhir (Q-K-A), tidak di tengah.\n• Pok: 3–4 kartu sama angka, lambang harus berbeda.\n• Pok juga boleh 2 kartu sama angka berbeda lambang + 1 joker.\n• Seri baru boleh memakai maksimal satu joker.\n\nJOKER\n• Ada 6 kartu pengganti: 2 JOKER WARNA ★, 2 JOKER HITAM ☆, 2 As Sekop A♠★.\n• As hati, keriting, wajik adalah As biasa. Hanya As Sekop yang jadi joker.\n• Nilai joker tidak bergeser: 5-6-★ berarti joker = 7, berikutnya 8.\n• Matikan kartu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, berikutnya cuma 9♠.\n• Di bawah: ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.\n\nSAMBUNG\n• Ketuk kelompok di meja untuk menyambung.\n• Seri disambung maksimal 2 kartu, di satu ujung saja: atas atau bawah.\n• Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥. Tidak bisa dibagi dua ujung.\n• Sambung tidak dibatasi 5 kartu. Batas 5 hanya untuk open seri baru.\n• Pok disambung satu kartu senilai, termasuk kartu sama dari dek kedua.\n• Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok.\n• Kartu itu baru bisa menyambung seri bila ditemani pendampingnya, mis. 4♠+5♠.\n• Joker tunggal menampilkan semua pilihan seri dan Pok. Kamu yang memilih.\n\nSERI PENUH\n• Seri penuh = 2–As atau As–K, total 13 kartu.\n• Seri penuh terkunci, tidak bisa disambung lagi.\n• Tampil ter-flip jadi satu tumpukan ×13 beserta rentangnya.\n• Ketuk untuk mengintip, ketuk lagi untuk melipat.\n\nPOIN & MENANG\n• Kartu tersisa mengurangi poin: joker −50, A/J/Q/K −10, lainnya sesuai angka.\n• Habis dengan sambungan: LENG +50.\n• Habis dengan kelompok baru: SONG +100.\n• Semua 20 kartu habis pada giliran pertama: SONG awal +150.\n\nMAIN ONLINE\n• Ruang Umum tampil di daftar dan siapa pun bisa gabung; ruang Private hanya lewat kode/link.\n• Di lobby tekan Siap; host memulai setelah 5 pemain dan semua siap. Host bisa mengeluarkan pemain di lobby.\n• Pemain tidak aktif 60 detik atau belum Siap dalam 3 menit dikeluarkan otomatis; host yang hilang digantikan pemain tertua.\n• Ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya.\n• Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.\n• Hasil ronde bisa disimpan jadi gambar dan dibagikan.\n\nTEMA & SUARA\n• Empat tema meja bisa dipilih dan tersimpan di perangkat.\n• Tombol Suara/Senyap mengatur bunyi dan getar.\n\nSemua kartu tangan tampil terang. Petunjuk memilihkan langkah: kartu sarannya menyala dan naik, kartu lain meredup selama mode Petunjuk. Ketuk kartu sendiri atau Batal untuk kembali normal.")
             .setPositiveButton("Mengerti", null).show();
     }
 

@@ -29,6 +29,16 @@ public final class RoomTest {
         return call(server, JOIN, code, "", name, 0, 0);
     }
 
+    private static void readyAll(State... players) throws Exception {
+        for (State player : players)
+            if (player != null && player.seat != 0) send(player, READY, 1);
+    }
+
+    private static State startReady(State host, State... players) throws Exception {
+        readyAll(players);
+        return send(host, START, 0);
+    }
+
     private static void joinLimits(AtomicLong clock, ExecutorService pool) throws Exception {
         State host = call(server, CREATE, "", "", "Uji", 0, 0);
         for (int i = 0; i < 5; i++) reject(() -> join("00000000", "Pemain"));
@@ -38,8 +48,12 @@ public final class RoomTest {
             String name = i == 1 ? "Pemain" : "Teman " + i;
             joining.add(pool.submit(() -> join(host.code, name)));
         }
-        for (Future<State> f : joining) check(f.get().seat > 0);
+        State[] joined = new State[SEATS];
+        for (Future<State> f : joining) { State s = f.get(); check(s.seat > 0); joined[s.seat] = s; }
         check(System.nanoTime() - before >= TimeUnit.SECONDS.toNanos(3));
+        check(send(host, POLL, 0).count() == SEATS);
+        reject(() -> send(host, START, 0)); // belum semua Siap
+        readyAll(joined);
         check(send(host, START, 0).count() == SEATS);
         send(host, LEAVE, 0);
         clock.addAndGet(60_000);
@@ -53,7 +67,7 @@ public final class RoomTest {
         State[] players = new State[SEATS];
         players[0] = call(server, CREATE, "", "", "Host", 0, 0);
         for (int i = 1; i < SEATS; i++) players[i] = join(players[0].code, "Tamu " + i);
-        State start = send(players[0], START, 0);
+        State start = startReady(players[0], players);
         clock.addAndGet(120_000);
         State guest = send(players[1], POLL, 0);
         check(guest.game.turn == 0 && guest.revision == start.revision);
@@ -75,7 +89,7 @@ public final class RoomTest {
         send(resumed, LEAVE, 0);
         State second = call(server, CREATE, "", "", "Host", 0, 0);
         for (int i = 1; i < SEATS; i++) players[i] = join(second.code, "Tamu " + i);
-        State played = send(send(second, START, 0), PLAY, 0);
+        State played = send(startReady(second, players), PLAY, 0);
         clock.addAndGet(120_000);
         send(second, POLL, 0);
         clock.incrementAndGet();
@@ -88,7 +102,7 @@ public final class RoomTest {
         reject(() -> send(wake, POLL, 0));
         State lobby = call(server, CREATE, "", "", "Host", 0, 0);
         for (int i = 1; i < SEATS; i++) players[i] = join(lobby.code, "Tamu " + i);
-        State active = send(lobby, START, 0);
+        State active = startReady(lobby, players);
         clock.addAndGet(120_000);
         send(lobby, POLL, 0);
         clock.incrementAndGet();
@@ -106,7 +120,7 @@ public final class RoomTest {
         State host = players[0] = call(server, CREATE, "", "", "Host", 0, rounds);
         check(host.rounds == rounds && !host.tableId.equals(host.code));
         for (int i = 1; i < SEATS; i++) players[i] = join(host.code, "Tamu " + i);
-        State current = send(host, START, 0);
+        State current = startReady(host, players);
         Set<String> deals = new HashSet<>();
         int[][] scores = new int[rounds][SEATS];
         int first = 0;
@@ -201,6 +215,90 @@ public final class RoomTest {
         }
     }
 
+    private static void rejectMessage(Callable<State> request, String message) throws Exception {
+        try {
+            request.call();
+            throw new AssertionError("Request accepted");
+        } catch (Rejected e) {
+            check(message.equals(e.getMessage()));
+        }
+    }
+
+    private static void lobbyFeatures(AtomicLong clock) throws Exception {
+        clock.addAndGet(61_000);
+        State pub = call(server, CREATE, "", "", "HostUmum", VIS_PUBLIC, 3);
+        check(pub.publicRoom && pub.ready[0]);
+        State priv = call(server, CREATE, "", "", "HostPriv", VIS_PRIVATE, 3);
+        State legacy = call(server, CREATE, "", "", "HostLama", 0, 3);
+        check(!priv.publicRoom && !legacy.publicRoom);
+        List<PublicRoom> list = publicRooms(server);
+        check(list.stream().anyMatch(r -> r.code().equals(pub.code)
+                && r.host().equals("HostUmum") && r.players() == 1 && r.rounds() == 3));
+        check(list.stream().noneMatch(r -> r.code().equals(priv.code)
+                || r.code().equals(legacy.code)));
+        // Kick manual: pesan jelas, kursi kosong, nama tidak bisa masuk lagi.
+        State guest = join(pub.code, "TamuKick");
+        State afterKick = send(pub, KICK, guest.seat);
+        check(afterKick.count() == 1 && afterKick.names[guest.seat].isEmpty());
+        rejectMessage(() -> send(guest, POLL, 0), "Kamu dikeluarkan host dari ruang ini.");
+        rejectMessage(() -> join(pub.code, "tamukick"), "Kamu dikeluarkan host dari ruang ini.");
+        State other = join(pub.code, "Pengganti");
+        check(other.seat == guest.seat);
+        reject(() -> send(other, KICK, 0)); // bukan host
+        send(pub, LEAVE, 0);
+        send(priv, LEAVE, 0);
+        send(legacy, LEAVE, 0);
+
+        // Auto-kick heartbeat basi di lobby; nama boleh masuk lagi.
+        clock.addAndGet(61_000);
+        State host = call(server, CREATE, "", "", "HostSabar", VIS_PUBLIC, 3);
+        State idle = join(host.code, "Diam");
+        clock.addAndGet(30_000);
+        send(host, POLL, 0);
+        clock.addAndGet(31_000);
+        check(send(host, POLL, 0).count() == 1);
+        rejectMessage(() -> send(idle, POLL, 0),
+                "Kamu dikeluarkan karena tidak aktif di ruang ini.");
+        State back = join(host.code, "Diam");
+        check(back.count() == 2);
+        send(host, LEAVE, 0);
+
+        // Auto-kick belum Siap dalam 3 menit walau heartbeat jalan.
+        clock.addAndGet(61_000);
+        host = call(server, CREATE, "", "", "HostSiap", VIS_PRIVATE, 3);
+        State slow = join(host.code, "Lambat");
+        for (int i = 0; i < 3; i++) {
+            clock.addAndGet(50_000);
+            send(host, POLL, 0);
+            send(slow, POLL, 0);
+        }
+        clock.addAndGet(31_000);
+        check(send(host, POLL, 0).count() == 1);
+        rejectMessage(() -> send(slow, POLL, 0),
+                "Kamu dikeluarkan karena belum menekan Siap.");
+        send(host, LEAVE, 0);
+
+        // Host hilang 60 detik: pemain tertua jadi host baru.
+        clock.addAndGet(61_000);
+        host = call(server, CREATE, "", "", "HostHilang", VIS_PUBLIC, 3);
+        State first = join(host.code, "Tertua");
+        State second = join(host.code, "Kedua");
+        clock.addAndGet(30_000);
+        send(first, POLL, 0);
+        send(second, POLL, 0);
+        clock.addAndGet(31_000);
+        State promoted = send(first, POLL, 0);
+        check(promoted.seat == 0 && promoted.names[0].equals("Tertua")
+                && promoted.names[1].equals("HostHilang") && promoted.ready[0]);
+        check(send(host, POLL, 0).seat == 1);
+        String promotedCode = host.code;
+        check(publicRooms(server).stream().anyMatch(r -> r.code().equals(promotedCode)
+                && r.host().equals("Tertua")));
+        send(promoted, LEAVE, 0);
+        reject(() -> send(second, POLL, 0));
+        System.out.println("Lobby umum/private, kick, siap, auto-kick, host berpindah passed");
+    }
+
     public static void main(String[] args) throws Exception {
         bonus(50, 4);
         bonus(50, 4, 5);
@@ -250,7 +348,7 @@ public final class RoomTest {
             reject(() -> join(host.code, "Keenam"));
             reject(() -> send(players[1], START, 0));
             reject(() -> call(server, POLL, host.code, "invalid", "", 0, 0));
-            State next = send(host, START, 0);
+            State next = startReady(host, players);
             check(next.count() == 5 && next.names[0].equals("Febby"));
             reject(() -> join(host.code, "Late"));
             reject(() -> send(host, START, 0));
@@ -313,6 +411,7 @@ public final class RoomTest {
                 for (int invalid : new int[]{1, 2, 11})
                     reject(() -> call(server, CREATE, "", "", "Uji", 0, invalid));
                 for (int rounds : new int[]{MIN_ROUNDS, DEFAULT_ROUNDS, MAX_ROUNDS}) table(clock, rounds);
+                lobbyFeatures(clock);
             }
         } finally {
             pool.shutdownNow();

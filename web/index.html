@@ -27,10 +27,15 @@
       <label id="playerField">Nama pemain<input name="player" required maxlength="14" autocomplete="nickname" placeholder="Masukkan namamu"></label>
       <label id="room" hidden>Nomor ruang<input name="code" inputmode="numeric" maxlength="8" placeholder="Kosongkan untuk nomor otomatis"></label>
       <label id="roundField">Jumlah ronde <select name="rounds"></select></label>
+      <label id="visibilityField" hidden>Jenis ruang <select name="visibility"><option value="public" selected>Umum — tampil di daftar, siapa pun bisa gabung</option><option value="private">Private — hanya lewat kode/link</option></select></label>
       <p id="info">Kamu akan bermain melawan empat pemain komputer.</p>
       <p id="address" hidden></p>
       <div class="actions"><button class="gold" id="begin" value="solo">Mulai bermain</button><button id="join" value="join" hidden>Gabung</button></div>
     </form>
+    <section id="publicRooms" class="panel public-rooms">
+      <h2>Ruang umum menunggu pemain</h2>
+      <div id="publicRoomList"><p>Memuat daftar ruang…</p></div>
+    </section>
     <details class="rules"><summary>Cara bermain</summary>
       <h3>Tujuan &amp; giliran</h3>
       <ul>
@@ -82,6 +87,10 @@
       </ul>
       <h3>Main online</h3>
       <ul>
+        <li>Ruang <b>Umum</b> tampil di daftar halaman awal dan siapa pun bisa gabung; ruang <b>Private</b> hanya bisa dimasuki lewat kode/link.</li>
+        <li>Di lobby, tekan <b>Siap</b>. Permainan dimulai host setelah 5 pemain dan semua siap.</li>
+        <li>Host bisa mengeluarkan pemain di lobby sebelum permainan dimulai.</li>
+        <li>Pemain yang keluar/tidak aktif 60 detik atau belum Siap dalam 3 menit dikeluarkan otomatis dari lobby. Host yang hilang digantikan pemain tertua.</li>
         <li>Ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya.</li>
         <li>Ngobrol dengan pemain lain lewat panel Ngobrol.</li>
         <li>Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.</li>

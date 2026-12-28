@@ -183,6 +183,39 @@ function sharePanel(code) {
   }
   return panel;
 }
+let roomsTimer = null;
+async function refreshPublicRooms() {
+  if ($('home').hidden) return;
+  try {
+    const response = await fetch('/game', {method:'POST', headers:{'X-Song-Leng':'1'},
+      body:new URLSearchParams({op:'rooms'})});
+    const data = await response.json();
+    const list = $('publicRoomList');
+    if (!Array.isArray(data.rooms) || !data.rooms.length) {
+      list.replaceChildren(element('p', 'Belum ada ruang umum yang menunggu. Buat ruang Umum untuk membuka meja.'));
+    } else {
+      list.replaceChildren(...data.rooms.map(room => {
+        const row = element('div', null, 'row public-room');
+        row.append(element('span', 'Ruang ' + room.code + ' · Host ' + room.host +
+          ' · ' + room.players + '/5 pemain · ' + room.rounds + ' ronde'));
+        row.append(button('Gabung', () => joinPublicRoom(room.code), 'gold'));
+        return row;
+      }));
+    }
+  } catch { /* daftar menyegar lagi pada giliran berikutnya */ }
+  clearTimeout(roomsTimer);
+  if (!$('home').hidden) roomsTimer = setTimeout(refreshPublicRooms, 5000);
+}
+function joinPublicRoom(code) {
+  const player = $('setup').elements.player.value.trim();
+  if (!player) {
+    mode(true);
+    notice('Isi nama pemain dulu, lalu tekan Gabung pada ruang yang dipilih.');
+    $('setup').elements.player.focus();
+    return;
+  }
+  send('join', {player, code, rounds:5});
+}
 function home() {
   clearTimeout(timer);
   watching?.controller.abort();
@@ -200,6 +233,7 @@ function home() {
   $('home').hidden = false;
   $('status').textContent = 'MEJA PUBLIK';
   showHistory();
+  refreshPublicRooms();
 }
 function mode(online, spectator = false) {
   $('watch').setAttribute('aria-pressed', spectator);
@@ -209,6 +243,7 @@ function mode(online, spectator = false) {
   $('solo').setAttribute('aria-pressed', !online && !spectator);
   $('online').setAttribute('aria-pressed', online);
   $('join').hidden = $('address').hidden = !online;
+  $('visibilityField').hidden = !online;
   $('room').hidden = !online && !spectator;
   $('begin').value = online ? 'create' : 'solo';
   $('begin').textContent = online ? 'Buat ruang' : 'Mulai bermain';
@@ -230,6 +265,7 @@ fetch('/server').then(response => {
 }).catch(() => {
   $('address').textContent = 'Gunakan server yang sama dengan pemain Android.';
 });
+refreshPublicRooms();
 $('solo').onclick = () => mode(false);
 $('online').onclick = () => mode(true);
 $('watch').onclick = () => mode(false, true);
@@ -314,7 +350,10 @@ async function send(op, extra = {}) {
     if (!response.ok) throw Error();
     const data = await response.json();
     notice(data.error || '');
-    if (data.closed || data.error === 'Sesi berakhir.') {
+    if (data.error && data.error.startsWith('Kamu dikeluarkan')) {
+      home();
+      notice(data.error);
+    } else if (data.closed || data.error === 'Sesi berakhir.') {
       home();
       if (op !== 'leave') notice('Sesi berakhir. Silakan masuk kembali.');
     } else if (data.id) {
@@ -609,6 +648,7 @@ function chatPanel(t) {
 }
 
 function render() {
+  clearTimeout(roomsTimer);
   const t = table;
   document.body.classList.toggle('playing', !!t.match && !t.over);
   $('home').hidden = true;
@@ -617,13 +657,31 @@ function render() {
   $('desk').replaceChildren();
   if (!t.match) {
     const lobby = element('div', null, 'panel center');
-    lobby.append(element('h2', 'Ruang ' + t.code), element('p', t.rounds + ' ronde · Bagikan link Join ke empat teman, link Tonton ke penonton.'));
+    lobby.append(element('h2', 'Ruang ' + t.code), element('p', t.rounds + ' ronde · ' +
+      (t.publicRoom ? 'Umum — tampil di daftar halaman awal.' : 'Private — hanya lewat kode/link.') +
+      ' Bagikan link Join ke empat teman, link Tonton ke penonton.'));
     lobby.append(sharePanel(t.code));
-    t.names.forEach((name,i) => lobby.append(element('div', (i+1) + '. ' + (name || 'Menunggu…') + (i === t.seat ? ' (kamu)' : ''), 'row')));
+    const ready = Array.isArray(t.ready) ? t.ready : t.names.map(() => true);
+    t.names.forEach((name,i) => {
+      const row = element('div', null, 'row lobby-player');
+      const status = !name ? 'Menunggu…' : i === 0 ? 'Host · Siap' : ready[i] ? 'Siap ✓' : 'Belum siap';
+      row.append(element('span', (i+1) + '. ' + (name || 'Menunggu…') +
+        (i === t.seat ? ' (kamu)' : '') + ' — ' + status));
+      if (t.seat === 0 && name && i !== 0)
+        row.append(button('Kick', () => {
+          if (confirm('Keluarkan ' + name + ' dari ruang ini?')) send('kick', {move:i});
+        }, 'kick'));
+      lobby.append(row);
+    });
     const start = button('Mulai permainan', () => send('start'), 'gold');
-    start.disabled = !t.names.every(Boolean);
+    start.disabled = !(t.names.every(Boolean) && ready.slice(1).every(Boolean));
     const actions = element('div', null, 'actions');
-    actions.append(t.seat === 0 ? start : element('p', 'Menunggu pembuat ruang memulai permainan.'));
+    if (t.seat === 0) actions.append(start);
+    else {
+      const mine = !!ready[t.seat];
+      actions.append(button(mine ? 'Batal siap' : 'Siap', () => send('ready', {move:mine ? 0 : 1}), 'gold'),
+        element('p', mine ? 'Menunggu semua siap dan host memulai.' : 'Tekan Siap bila sudah siap bermain.'));
+    }
     lobby.append(actions);
     $('desk').append(lobby);
     if (t.code) $('desk').append(chatPanel(t));

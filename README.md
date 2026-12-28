@@ -14,16 +14,16 @@ Empat tema meja bisa dipilih di lobby maupun di meja dan tersimpan di perangkat:
 
 Untuk meja multironde, server dan kelima pemain perlu versi 1.5 atau lebih baru. Ruang yang dibuat oleh aplikasi atau server lama tetap satu ronde; periksa jumlah ronde di lobi.
 
-1. Pilih **Main online**. Alamat awal adalah https://song-leng.onrender.com. Isi nama, masukkan nomor ruang 8 digit atau kosongkan agar dibuat otomatis. Pilih 3–10 ronde (bawaan 5), lalu **Buat ruang**. Aplikasi mengingat alamat dan nama terakhir di perangkat.
+1. Pilih **Main online**. Alamat awal adalah https://song-leng.onrender.com. Isi nama, masukkan nomor ruang 8 digit atau kosongkan agar dibuat otomatis. Pilih 3–10 ronde (bawaan 5) dan jenis ruang **Umum** (bawaan; tampil di daftar ruang halaman awal, siapa pun bisa gabung) atau **Private** (hanya lewat kode/link), lalu **Buat ruang**. Halaman awal web dan dialog online Android menampilkan **Ruang umum menunggu pemain** (kode, host, pemain x/5, ronde) dengan tombol **Gabung** satu klik; ruang Private, penuh, dan yang sudah mulai tidak tampil. Aplikasi mengingat alamat dan nama terakhir di perangkat.
 2. **Bagikan undangan** ke empat teman. Pada server yang sama, masing-masing cukup memasukkan nama berbeda dan nomor ruang, lalu **Gabung**. Jangan bagikan nomor di tempat umum. Untuk teman yang masih memakai APK 1.3, pilih nomor otomatis atau hindari 0 dan 1. Server lama hanya membuat kode acak; untuk kode berhuruf, centang **Gabung dengan kode server lama**.
-3. Setelah lima orang terhubung termasuk pembuat, pembuat memilih **Mulai permainan**. Nama terkunci sejak masuk. Server membagikan kartu dan memeriksa giliran; pemain lain hanya melihat jumlah kartu lawan.
+3. Di lobby tiap pemain non-host menekan **Siap** (bisa dibatalkan); host melihat status Siap/Belum dan bisa **Kick** pemain sebelum permainan dimulai (pemain ter-kick tidak bisa masuk lagi ke ruang itu). Setelah lima orang terhubung dan semua siap, pembuat memilih **Mulai permainan**. Pemain yang heartbeat-nya berhenti 60 detik atau belum Siap dalam 3 menit dikeluarkan otomatis dari lobby; host yang hilang 60 detik digantikan pemain tertua (ruang dibubarkan bila tidak ada yang tersisa), jadi tidak ada ruang zombie di daftar umum. Nama terkunci sejak masuk. Server membagikan kartu dan memeriksa giliran; pemain lain hanya melihat jumlah kartu lawan.
 4. Setelah setiap ronde, lihat peringkat, tabel Rekap per ronde (baris pemain urut peringkat total, kolom Ronde 1 sampai ronde terakhir plus Total; ronde yang belum dimainkan bertanda —), dan rincian poin. Khusus Main online (PvP), ronde berikutnya dibuka pemain dengan poin tertinggi ronde sebelumnya (minus terkecil/plus terbesar); bila seri, pemecahnya urutan kursi mulai dari penurun pertama ronde sebelumnya. Ronde pertama dibuka pembuat ruang. Layar hasil menyebut siapa yang turun pertama ronde berikutnya. Server membagikan kartu baru setelah jeda 15 detik jika setidaknya satu pemain masih tersambung. Setelah ronde terakhir, rekap per ronde dan total tiap pemain tersimpan di **Log hasil**. Pilih **Simpan gambar** atau **Bagikan rekap** untuk PNG/JPEG.
 
 Selama pertandingan, pemain yang terputus lebih dari dua menit (termasuk pembuat) otomatis **PASS** pada gilirannya. Nama, kartu, dan kursinya tetap tersimpan. Biarkan aplikasi terbuka agar sesi yang sama tersambung kembali. Setelah PASS, baik otomatis maupun manual, pemain hanya bisa menyimak hingga pembagian kartu berikutnya.
 
 Server baru mengirim status PASS selama permainan, tetapi baru mengirim sisa kartu lawan dan bonus setelah pertandingan selesai. APK 1.3 tetap dapat bermain tanpa menampilkan rincian poin. Jika memakai server lama, aturan giliran mengikuti server tersebut dan aplikasi baru menandai poin yang tidak tersedia.
 
-Jika semua pemain terputus, permainan dijeda dan ruang ditutup setelah sepuluh menit tanpa koneksi. Memilih **Keluar** secara sengaja saat bermain tetap menutup ruang. Di lobi, setelah dua menit tanpa kabar, kursi tamu dikosongkan atau ruang ditutup jika pembuatnya yang terputus. Setelah permainan selesai, setiap perangkat harus menerima hasil dalam dua menit agar tercatat di log lokal.
+Jika semua pemain terputus, permainan dijeda dan ruang ditutup setelah sepuluh menit tanpa koneksi. Memilih **Keluar** secara sengaja saat bermain tetap menutup ruang. Di lobi, setelah 60 detik tanpa kabar kursi tamu dikosongkan otomatis, dan bila pembuatnya yang terputus 60 detik, pemain tertua menjadi host baru. Setelah permainan selesai, setiap perangkat harus menerima hasil dalam dua menit agar tercatat di log lokal.
 
 ### Menjalankan server
 
@@ -121,6 +121,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 
 ### Main online
 
+- Ruang Umum tampil di daftar halaman awal; ruang Private hanya lewat kode/link. Lobby: tekan Siap, host bisa Kick sebelum mulai, auto-kick tidak aktif 60 detik / belum Siap 3 menit, host hilang digantikan pemain tertua.
 - Khusus Main online, ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya (minus terkecil/plus terbesar; seri dipecah urutan kursi mulai dari penurun pertama ronde sebelumnya).
 - Layar hasil menyebut nama penurun pertama ronde berikutnya.
 - Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.

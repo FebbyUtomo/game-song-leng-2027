@@ -42,6 +42,10 @@ public final class WebServer {
                 : call(upstream, action, code, token, name, revision, move);
     }
 
+    private List<PublicRoom> publicRooms(String address) throws IOException {
+        return rooms != null ? rooms.publicRooms(address) : RoomApi.publicRooms(upstream);
+    }
+
     public static void main(String[] args) throws IOException {
         var app = new WebServer(System.getProperty("room.server", "https://song-leng.onrender.com"));
         var http = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("web.port", 8170)), 32);
@@ -118,6 +122,18 @@ public final class WebServer {
         long now = System.currentTimeMillis();
         sessions.values().removeIf(t -> now - t.lastSeen > 3600000);
         String op = input.getOrDefault("op", "");
+        if (op.equals("rooms")) {
+            List<Map<String,Object>> list = new ArrayList<>();
+            for (PublicRoom room : publicRooms(address)) {
+                Map<String,Object> row = new LinkedHashMap<>();
+                row.put("code", room.code());
+                row.put("host", room.host());
+                row.put("players", room.players());
+                row.put("rounds", room.rounds());
+                list.add(row);
+            }
+            return json(Map.of("rooms", list));
+        }
         if (op.equals("watch")) return watch(address, input.getOrDefault("code", "").trim());
         if (Set.of("solo", "create", "join").contains(op)) {
             if (sessions.size() >= 200) throw new Rejected("Meja penuh. Coba lagi nanti.");
@@ -139,7 +155,12 @@ public final class WebServer {
                 String code = input.getOrDefault("code", "").trim();
                 if (!(op.equals("create") && code.isEmpty()) && !code.matches("[0-9]{8}"))
                     throw new Rejected("Nomor ruang harus 8 digit.");
-                table.state = callRoom(address, op.equals("create") ? CREATE : JOIN, code, "", player, 0, rounds);
+                int visibility = op.equals("create")
+                        ? ("private".equals(input.getOrDefault("visibility", "public"))
+                                ? VIS_PRIVATE : VIS_PUBLIC)
+                        : 0;
+                table.state = callRoom(address, op.equals("create") ? CREATE : JOIN, code, "", player,
+                        visibility, rounds);
             }
             table.confirm();
             if (!table.state.code.isEmpty()) {
@@ -172,6 +193,8 @@ public final class WebServer {
                     case "poll" -> POLL;
                     case "start" -> START;
                     case "play" -> PLAY;
+                    case "ready" -> READY;
+                    case "kick" -> KICK;
                     default -> throw new Rejected("Perintah tidak dikenal.");
                 };
                 try {
@@ -180,6 +203,8 @@ public final class WebServer {
                     table.confirm();
                 } catch (Rejected e) {
                     if (action == POLL) table.broadcast = null;
+                    if (e.getMessage() != null && e.getMessage().startsWith("Kamu dikeluarkan"))
+                        sessions.remove(table.id);
                     throw e;
                 }
             } else if (s.code.isEmpty() && !s.finished()) {
@@ -373,6 +398,12 @@ public final class WebServer {
             data.put("round", s.roundNumber());
             data.put("rounds", s.rounds);
             data.put("finished", s.finished());
+            if (!s.code.isEmpty()) {
+                data.put("publicRoom", s.publicRoom);
+                List<Boolean> ready = new ArrayList<>();
+                for (boolean value : s.ready) ready.add(value);
+                data.put("ready", ready);
+            }
             // Result-image timing (epoch ms). PvP times come from the room
             // server; solo times are recorded here. 0 = old server.
             data.put("startedAt", s.code.isEmpty() ? startedAt : s.startedAt);

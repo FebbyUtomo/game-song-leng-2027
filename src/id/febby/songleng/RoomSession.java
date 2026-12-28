@@ -49,6 +49,12 @@ final class RoomSession {
     }
 
     void send(int action, String code, String name, int move) {
+        send(action, code, name, move, 0);
+    }
+
+    // revisionOverride carries CREATE visibility (VIS_PUBLIC/VIS_PRIVATE)
+    // when there is no current state yet.
+    void send(int action, String code, String name, int move, int revisionOverride) {
         if (closed || sending) return;
         main.removeCallbacks(poll);
         if (action == POLL) polling = true;
@@ -58,7 +64,7 @@ final class RoomSession {
             try {
                 State response = call(server, action, current == null ? code : current.code,
                         current == null ? "" : current.token, name,
-                        current == null ? 0 : current.revision, move);
+                        current == null ? revisionOverride : current.revision, move);
                 main.post(() -> receive(action, response, null, false));
             } catch (Rejected e) {
                 main.post(() -> receive(action, null, e.getMessage(), false));

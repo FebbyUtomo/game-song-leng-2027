@@ -352,3 +352,9 @@ html[data-theme="nusantara"] body{background:
 @media(prefers-reduced-motion:reduce){
   .avatar.turn,.group-enter,.stack-flip .pile,.winner-crown{animation:none}
   .confetti{display:none}}
+
+.public-rooms{grid-column:1/-1}
+.public-room{padding:10px 0;border-bottom:1px solid var(--line)}
+.public-room button{flex:none}
+.lobby-player button.kick{min-height:36px;padding:5px 12px;color:#fecaca;border-color:#f87171}
+@media(max-width:760px){.public-room{align-items:flex-start}}

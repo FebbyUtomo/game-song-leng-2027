@@ -19,6 +19,7 @@ public final class RoomServer {
     private record FailedJoin(String address, long time) {}
     private final Deque<FailedJoin> failedJoins = new ArrayDeque<>();
     private final Map<String, Long> nextJoin = new HashMap<>();
+    private final Deque<Creation> listRequests = new ArrayDeque<>();
     private int waitingJoins;
     private final HttpServer server;
     private final LongSupplier clock;
@@ -40,6 +41,7 @@ public final class RoomServer {
         server.createContext(PATH, this::handle);
         server.createContext(Spectator.PATH, this::watch);
         server.createContext("/song-leng/chat", this::chat);
+        server.createContext("/song-leng/rooms", this::roomsList);
         // Public web game on the same process/port: /, static assets, /game, /server.
         server.createContext("/", new WebServer(this)::handle);
         server.setExecutor(workers);
@@ -53,6 +55,67 @@ public final class RoomServer {
     void stop() {
         server.stop(0);
         workers.shutdownNow();
+    }
+
+    private void roomsList(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            if (!"/song-leng/rooms".equals(exchange.getRequestURI().getPath()) ||
+                    !"POST".equals(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            List<PublicRoom> list;
+            try {
+                list = publicRooms(clientAddress(exchange));
+            } catch (Rejected e) {
+                exchange.sendResponseHeaders(429, -1);
+                return;
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            out.writeByte(VERSION);
+            out.writeByte(list.size());
+            for (PublicRoom room : list) {
+                out.writeUTF(room.code());
+                out.writeUTF(room.host());
+                out.writeByte(room.players());
+                out.writeByte(room.rounds());
+            }
+            exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+            exchange.sendResponseHeaders(200, bytes.size());
+            bytes.writeTo(exchange.getResponseBody());
+        }
+    }
+
+    // Public rooms waiting for players. Private, full, and started rooms
+    // never appear; no token, card, or chat data leaves through here.
+    synchronized List<PublicRoom> publicRooms(String address) throws Rejected {
+        long now = clock.getAsLong();
+        while (!listRequests.isEmpty() && now - listRequests.getFirst().time() >= 60000)
+            listRequests.removeFirst();
+        if (listRequests.stream().filter(c -> c.address().equals(address)).count() >= 120)
+            throw new Rejected("Terlalu sering memuat daftar ruang.");
+        listRequests.addLast(new Creation(address, now));
+        sweepRooms(now);
+        List<PublicRoom> list = new ArrayList<>();
+        rooms.entrySet().stream()
+                .filter(e -> e.getValue().publicRoom && e.getValue().game == null
+                        && e.getValue().count() < SEATS)
+                .sorted(Comparator.comparingLong(e -> e.getValue().createdAt))
+                .limit(50)
+                .forEach(e -> list.add(new PublicRoom(e.getKey(), e.getValue().names[0],
+                        e.getValue().count(), e.getValue().rounds)));
+        return list;
+    }
+
+    // Lobby hygiene, run before every room operation: guests whose
+    // heartbeat stopped for 60s are auto-kicked, guests not ready within
+    // 3 minutes are auto-kicked, and a host missing for 60s hands the
+    // room to the oldest remaining player (dissolved when nobody is
+    // left) so no zombie room stays in the public list.
+    synchronized void sweepRooms(long now) {
+        rooms.values().removeIf(room -> room.expired(now));
     }
 
     private void watch(HttpExchange exchange) throws IOException {
@@ -91,6 +154,7 @@ public final class RoomServer {
     synchronized String spectatorView(String address, String code) throws Rejected {
         checkJoin(address, clock.getAsLong());
         long now = clock.getAsLong();
+        sweepRooms(now);
         Room room = rooms.get(code);
         if (room == null || room.timedOut(now)) {
             if (failedJoins.size() >= 4096) failedJoins.removeFirst();
@@ -145,10 +209,11 @@ public final class RoomServer {
     // a message never invalidates a move another player is about to play.
     synchronized ChatView chat(String code, String token, String text, int since) throws Rejected {
         long now = clock.getAsLong();
-        rooms.values().removeIf(room -> room.expired(now));
+        sweepRooms(now);
         Room room = rooms.get(code);
         int seat = room == null ? -1 : Arrays.asList(room.tokens).indexOf(token);
-        if (seat < 0) throw new Rejected("Sesi berakhir.");
+        if (seat < 0) throw new Rejected(room != null && room.kickedTokens.containsKey(token)
+                ? room.kickedTokens.get(token) : "Sesi berakhir.");
         room.seen[seat] = now;
         if (text != null) {
             String clean = text.replaceAll("[\\p{Cc}\\p{Cf}]", " ").replaceAll("\\s+", " ").trim();
@@ -283,7 +348,7 @@ public final class RoomServer {
             checkJoin(address, clock.getAsLong());
         }
         long now = clock.getAsLong();
-        rooms.values().removeIf(room -> room.expired(now));
+        sweepRooms(now);
         if (action == CREATE) {
             if (rooms.size() >= 500) throw new Rejected("Server penuh. Coba lagi nanti.");
             String host = name(input);
@@ -300,7 +365,8 @@ public final class RoomServer {
                 if (!code.matches("[0-9]{8}")) throw new Rejected("Nomor ruang harus 8 digit.");
                 if (rooms.containsKey(code)) throw new Rejected("Nomor ruang sudah dipakai. Pilih nomor lain.");
             }
-            rooms.put(code, new Room(address, host, now, rounds, !singleDeal && expandedExtensions));
+            rooms.put(code, new Room(address, host, now, rounds, !singleDeal && expandedExtensions,
+                    revision == VIS_PUBLIC));
         }
         Room room = rooms.get(code);
         int seat;
@@ -321,7 +387,9 @@ public final class RoomServer {
         else {
             if (room == null) throw new Rejected("Sesi berakhir.");
             seat = Arrays.asList(room.tokens).indexOf(token);
-            if (seat < 0) throw new Rejected("Sesi berakhir.");
+            if (seat < 0) throw new Rejected(room.kickedTokens.containsKey(token)
+                    ? room.kickedTokens.get(token) : "Sesi berakhir.");
+            if (action == READY || action == KICK) room.seen[seat] = now;
             if (action == PLAY || action == POLL || action == START && room.game == null) {
                 if (room.game != null && room.game.turn == seat) room.skipDisconnected(now);
                 room.seen[seat] = now;
@@ -334,9 +402,21 @@ public final class RoomServer {
                     if (seat == 0 || room.game != null) rooms.remove(code);
                     else room.remove(seat);
                 }
+            } else if (action == READY) {
+                if (room.game != null) throw new Rejected("Permainan sudah dimulai.");
+                if (seat == 0) throw new Rejected("Pembuat ruang dianggap siap.");
+                room.setReady(seat, move == 1, now);
+            } else if (action == KICK) {
+                if (seat != 0) throw new Rejected("Hanya pembuat ruang yang bisa mengeluarkan pemain.");
+                if (room.game != null) throw new Rejected("Pemain hanya bisa dikeluarkan sebelum permainan dimulai.");
+                if (move < 1 || move >= SEATS || room.tokens[move] == null)
+                    throw new Rejected("Pemain itu sudah tidak ada di ruang.");
+                room.kick(move, "Kamu dikeluarkan host dari ruang ini.", true);
             } else if (action == START) {
                 if (seat != 0 || room.game != null || Arrays.asList(room.tokens).contains(null))
                     throw new Rejected("Hanya pembuat ruang dapat memulai saat lima pemain siap.");
+                for (int i = 1; i < SEATS; i++)
+                    if (!room.ready[i]) throw new Rejected("Tunggu semua pemain menekan Siap.");
                 for (long last : room.seen)
                     if (now - last > 10000) throw new Rejected("Tunggu semua pemain terhubung.");
                 room.deal(now);
@@ -385,6 +465,9 @@ public final class RoomServer {
         out.writeLong(room.startedAt);
         out.writeLong(room.roundStartedAt);
         out.writeLong(room.finishedAt);
+        out.writeByte(2);
+        out.writeBoolean(room.publicRoom);
+        for (boolean ready : room.ready) out.writeBoolean(ready);
     }
 
     private static final class Room {
@@ -392,6 +475,13 @@ public final class RoomServer {
         final String tableId = UUID.randomUUID().toString();
         final int rounds;
         final boolean expandedExtensions;
+        final boolean publicRoom;
+        final long createdAt;
+        final boolean[] ready = new boolean[SEATS];
+        final long[] joinedAt = new long[SEATS];
+        final long[] notReadySince = new long[SEATS];
+        final Set<String> blockedNames = new HashSet<>();
+        final Map<String, String> kickedTokens = new HashMap<>();
         final List<int[]> scores = new ArrayList<>();
         final String[] names = new String[SEATS], tokens = new String[SEATS];
         final long[] seen = new long[SEATS];
@@ -403,31 +493,71 @@ public final class RoomServer {
         long startedAt, roundStartedAt, finishedAt;
         Game game;
 
-        Room(String address, String host, long now, int rounds, boolean expandedExtensions) {
+        Room(String address, String host, long now, int rounds, boolean expandedExtensions,
+             boolean publicRoom) {
             this.expandedExtensions = expandedExtensions;
+            this.publicRoom = publicRoom;
+            createdAt = now;
             creator = address;
             this.rounds = rounds;
             names[0] = host;
             tokens[0] = randomId(32, ALPHABET);
-            seen[0] = now;
+            seen[0] = joinedAt[0] = now;
+            ready[0] = true;
             Arrays.fill(lastChatAt, now - CHAT_COOLDOWN_MS);
         }
 
         int join(String player, long now) throws Rejected {
             int seat = Arrays.asList(tokens).indexOf(null);
             if (game != null || seat < 0) throw new Rejected("Ruang penuh atau sudah bermain.");
+            if (blockedNames.contains(player.toLowerCase(Locale.ROOT)))
+                throw new Rejected("Kamu dikeluarkan host dari ruang ini.");
             for (String other : names)
                 if (player.equalsIgnoreCase(other)) throw new Rejected("Nama sudah dipakai di ruang ini.");
             names[seat] = player;
             tokens[seat] = randomId(32, ALPHABET);
-            seen[seat] = now;
+            seen[seat] = joinedAt[seat] = notReadySince[seat] = now;
+            ready[seat] = false;
             revision++;
             return seat;
         }
 
         void remove(int seat) {
             tokens[seat] = names[seat] = null;
+            ready[seat] = false;
             revision++;
+        }
+
+        int count() {
+            int n = 0;
+            for (String token : tokens) if (token != null) n++;
+            return n;
+        }
+
+        void setReady(int seat, boolean value, long now) {
+            if (ready[seat] == value) return;
+            ready[seat] = value;
+            if (!value) notReadySince[seat] = now;
+            revision++;
+        }
+
+        // Manual host kick also blocks the name from rejoining this room;
+        // auto-kick (heartbeat / not ready) only ends the seat session.
+        void kick(int seat, String message, boolean blockName) {
+            if (tokens[seat] == null) return;
+            kickedTokens.put(tokens[seat], message);
+            if (blockName) blockedNames.add(names[seat].toLowerCase(Locale.ROOT));
+            remove(seat);
+        }
+
+        private void swapSeats(int a, int b) {
+            String name = names[a]; names[a] = names[b]; names[b] = name;
+            String token = tokens[a]; tokens[a] = tokens[b]; tokens[b] = token;
+            long seenAt = seen[a]; seen[a] = seen[b]; seen[b] = seenAt;
+            long joined = joinedAt[a]; joinedAt[a] = joinedAt[b]; joinedAt[b] = joined;
+            long waiting = notReadySince[a]; notReadySince[a] = notReadySince[b]; notReadySince[b] = waiting;
+            long chat = lastChatAt[a]; lastChatAt[a] = lastChatAt[b]; lastChatAt[b] = chat;
+            boolean readyA = ready[a]; ready[a] = ready[b]; ready[b] = readyA;
         }
 
         private static final long TIMEOUT = 120_000L;
@@ -481,17 +611,40 @@ public final class RoomServer {
         boolean timedOut(long now) {
             if (game != null) return game.over && !betweenRounds() ? now - finishedAt > TIMEOUT
                     : now - lastContact() > 600_000L;
-            return now - seen[0] > TIMEOUT;
+            return false; // lobby lifetime is governed by sweepLobby below
         }
+
+        static final long HEARTBEAT_MS = 60_000L;
+        static final long NOT_READY_MS = 180_000L;
 
         boolean expired(long now) {
             if (timedOut(now)) return true;
             if (game != null) return false;
+            return sweepLobby(now);
+        }
+
+        // Returns true when the room should be dissolved.
+        boolean sweepLobby(long now) {
             for (int i = 1; i < SEATS; i++) {
-                if (tokens[i] != null && now - seen[i] > TIMEOUT) {
-                    remove(i);
-                }
+                if (tokens[i] == null) continue;
+                if (now - seen[i] > HEARTBEAT_MS)
+                    kick(i, "Kamu dikeluarkan karena tidak aktif di ruang ini.", false);
+                else if (!ready[i] && now - notReadySince[i] > NOT_READY_MS)
+                    kick(i, "Kamu dikeluarkan karena belum menekan Siap.", false);
             }
+            if (now - seen[0] <= HEARTBEAT_MS) return false;
+            int oldest = -1;
+            for (int i = 1; i < SEATS; i++)
+                if (tokens[i] != null && (oldest < 0 || joinedAt[i] < joinedAt[oldest])) oldest = i;
+            if (oldest < 0) return true; // host gone, nobody left: dissolve
+            // Host missing: oldest remaining player becomes host (seat 0).
+            swapSeats(0, oldest);
+            ready[0] = true;
+            // Old host keeps a guest seat with a fresh grace period to
+            // return and press Siap instead of being auto-kicked at once.
+            seen[oldest] = notReadySince[oldest] = now;
+            ready[oldest] = false;
+            revision++;
             return false;
         }
     }
