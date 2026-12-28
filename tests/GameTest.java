@@ -381,6 +381,58 @@ public class GameTest {
         }
     }
 
+    // BangBoss 28 Des 2026 14:24 WIB: "khusus untuk Joker asli, selain
+    // bintang kartu nya harus beneran gambar JOKER, 2 JOKER WARNA,
+    // 2 JOKER HITAM". Varian adalah identitas fisik kartu: tidak berubah
+    // warna dari tangan ke meja, aturan mainnya sama-sama wild, dan
+    // A♠★ tetap As sekop berbintang, bukan gambar joker.
+    private static void jokerWarnaHitam() {
+        check(face(JOKER).equals("JOKER★") && face(JOKER_BLACK).equals("JOKER☆")
+                && face(WILD_ACE).equals("A♠★")
+                && isPrintedJoker(JOKER) && isPrintedJoker(JOKER_BLACK)
+                && !isPrintedJoker(WILD_ACE));
+        // Deck 108: tepat 2 warna + 2 hitam + 2 As sekop wild.
+        for (int round = 1; round <= 3; round++) {
+            Game game = new Game(new Random(40 + round), NAMES, round);
+            int[] counts = new int[MAX_CARD + 1];
+            int total = 0;
+            for (List<Integer> hand : game.hands)
+                for (int card : hand) { counts[card]++; total++; }
+            for (int card : game.reserve) { counts[card]++; total++; }
+            check(total == 108 && counts[JOKER] == 2 && counts[JOKER_BLACK] == 2
+                    && counts[WILD_ACE] == 2);
+        }
+        // Kedua varian sama-sama wild: seri, pok, dan sambung meja,
+        // fisiknya tetap varian yang sama di label dan physicals.
+        for (int joker : new int[]{JOKER, JOKER_BLACK}) {
+            Game seri = deal(1, 2, joker, 40);
+            check(seri.moves().stream().anyMatch(m -> m.target < 0 && m.group.run
+                    && m.cards.contains(joker)
+                    && m.group.physicals().contains(joker)
+                    && m.group.label().contains(joker == JOKER_BLACK ? "☆" : "★")));
+            Game pok = deal(6, 19, joker, 40);
+            pok.opened[0] = true;
+            check(pok.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                    && m.cards.equals(Arrays.asList(6, 19, joker))
+                    && m.group.label().contains(face(joker))));
+            Game meja = deal(joker, 40);
+            meja.opened[0] = true;
+            meja.table.add(new Group(Arrays.asList(4, 5, 6), true, -1));
+            check(meja.moves().stream().anyMatch(m -> m.target == 0
+                    && m.cards.equals(Collections.singletonList(joker))
+                    && m.extended.physicals().contains(joker)));
+            check(meja.points(0) == -52);
+        }
+        // Dua joker beda varian sekaligus tetap maksimal satu joker
+        // untuk kelompok baru.
+        check(deal(1, 2, JOKER, JOKER_BLACK).guidance(
+                Arrays.asList(JOKER, JOKER_BLACK), -1,
+                deal(1, 2, JOKER, JOKER_BLACK).moves()).contains("satu joker")
+                || deal(1, 3, JOKER, JOKER_BLACK).moves().stream()
+                        .noneMatch(m -> m.cards.contains(JOKER)
+                                && m.cards.contains(JOKER_BLACK) && m.target < 0));
+    }
+
     // BangBoss 28 Des 2026 13:21 WIB: "Kartu AS, selain AS Sekop adalah
     // As normal, khusus As Sekop = JOKER". A♥=13, A♣=26, A♦=39 normal;
     // A♠ fisik hanya ada sebagai WILD_ACE=53 (face 0 hanya nilai wakil).
@@ -388,12 +440,13 @@ public class GameTest {
         check(face(13).equals("A♥") && face(26).equals("A♣") && face(39).equals("A♦")
                 && face(WILD_ACE).equals("A♠★"));
         // Jumlah deck saat ini (108): A♠ biasa 0, A♠★ wild 2, joker cetak
-        // ★ terpisah 4, As suit lain masing-masing 2.
+        // 2 JOKER WARNA + 2 JOKER HITAM, As suit lain masing-masing 2.
         Game deckGame = new Game(new Random(7));
-        int[] counts = new int[54];
+        int[] counts = new int[MAX_CARD + 1];
         for (List<Integer> hand : deckGame.hands) for (int card : hand) counts[card]++;
         for (int card : deckGame.reserve) counts[card]++;
-        check(counts[0] == 0 && counts[WILD_ACE] == 2 && counts[JOKER] == 4
+        check(counts[0] == 0 && counts[WILD_ACE] == 2 && counts[JOKER] == 2
+                && counts[JOKER_BLACK] == 2
                 && counts[13] == 2 && counts[26] == 2 && counts[39] == 2);
         // As normal dalam seri: A♥-2♥-3♥ tanpa joker; A♥ tidak bisa
         // mengisi celah 3♥-4♥ seolah wild.
@@ -715,7 +768,7 @@ public class GameTest {
     private static void scoring() {
         Game game = deal(JOKER, 12, 6);
         check(game.points(0) == -67);
-        check(game.pointDetails(0).equals("★ (−50) + K♠ (−10) + 7♠ (−7)"));
+        check(game.pointDetails(0).equals("JOKER★ (−50) + K♠ (−10) + 7♠ (−7)"));
         game.hands.set(1, Arrays.asList(WILD_ACE, 13, 23, 24, 25));
         check(game.points(1) == -90 && game.pointDetails(1).startsWith("A♠★ (−50)"));
         game.hands.set(2, Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 9));
@@ -776,7 +829,8 @@ public class GameTest {
             Game game = new Game(random, NAMES, 2 + i % 9);
             check(deals.add(game.hands.toString()));
             for (List<Integer> hand : game.hands) {
-                int count = Collections.frequency(hand, JOKER) + Collections.frequency(hand, WILD_ACE);
+                int count = Collections.frequency(hand, JOKER) + Collections.frequency(hand, JOKER_BLACK)
+                        + Collections.frequency(hand, WILD_ACE);
                 none |= count == 0;
                 one |= count == 1;
                 multiple |= count > 1;
@@ -788,17 +842,18 @@ public class GameTest {
     private static void simulate(Random random, int roundNumber) {
         Game game = new Game(random, NAMES, roundNumber);
         check(game.hands.size() == 5 && game.reserve.size() == 8);
-        int[] counts = new int[54];
+        int[] counts = new int[MAX_CARD + 1];
         for (List<Integer> hand : game.hands) {
             check(hand.size() == 20);
             if (roundNumber == 1)
-                check(Collections.frequency(hand, JOKER) + Collections.frequency(hand, WILD_ACE) == 1);
+                check(Collections.frequency(hand, JOKER) + Collections.frequency(hand, JOKER_BLACK)
+                        + Collections.frequency(hand, WILD_ACE) == 1);
             for (int card : hand) counts[card]++;
         }
         if (roundNumber == 1) check(hasJoker(game.reserve));
         int[] deck = counts.clone();
         for (int card : game.reserve) deck[card]++;
-        check(deck[0] == 0 && deck[WILD_ACE] == 2 && deck[JOKER] == 4);
+        check(deck[0] == 0 && deck[WILD_ACE] == 2 && deck[JOKER] == 2 && deck[JOKER_BLACK] == 2);
         for (int c = 1; c < JOKER; c++) check(deck[c] == 2);
         int turns = 0;
         while (!game.over) {
@@ -836,7 +891,7 @@ public class GameTest {
                     } else check(card >= JOKER || first % 13 == card % 13);
                 }
             }
-            check(Arrays.equals(left, new int[54]));
+            check(Arrays.equals(left, new int[MAX_CARD + 1]));
         }
         check(game.passes == 5 || game.hands.get(game.turn).isEmpty());
         check(game.moves().isEmpty());
@@ -976,6 +1031,7 @@ public class GameTest {
         pokDanSambung();
         sambungDuaUjungDanJoker();
         asSekopJoker();
+        jokerWarnaHitam();
         pokJoker();
         matikanKartu();
         prioritasPok();

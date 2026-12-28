@@ -393,6 +393,7 @@ public final class WebServer {
                 data.put("sizes", g.hands.stream().map(List::size).toList());
                 data.put("last", Arrays.asList(g.last));
                 data.put("groups", g.table.stream().map(Game.Group::label).toList());
+                data.put("groupCards", g.table.stream().map(Game.Group::physicals).toList());
                 data.put("runs", g.table.stream().map(group -> group.run).toList());
                 data.put("stackedRuns", g.table.stream().map(group -> stackedRun(g, group)).toList());
                 if (g.over) {

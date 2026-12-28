@@ -348,7 +348,8 @@ public final class RoomServer {
                 List<Game.Move> options = room.game.moves();
                 // APK 1.5/1.6 index moves with only the wild ace when both jokers are held.
                 if (!supportsActionExtension && room.game.hands.get(seat).contains(Game.WILD_ACE))
-                    options.removeIf(option -> option.cards.contains(Game.JOKER));
+                    options.removeIf(option -> option.cards.contains(Game.JOKER)
+                            || option.cards.contains(Game.JOKER_BLACK));
                 if (options.isEmpty() ? move != -1 : move < 0 || move >= options.size())
                     throw new Rejected("Langkah tidak sah.");
                 room.game.play(move == -1 ? null : options.get(move));

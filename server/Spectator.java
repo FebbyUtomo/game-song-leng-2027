@@ -25,6 +25,7 @@ final class Spectator {
             data.put("sizes", game.hands.stream().map(List::size).toList());
             data.put("last", Arrays.asList(game.last));
             data.put("groups", game.table.stream().map(Game.Group::label).toList());
+            data.put("groupCards", game.table.stream().map(Game.Group::physicals).toList());
             data.put("runs", game.table.stream().map(group -> group.run).toList());
             data.put("stackedRuns", game.table.stream()
                     .map(Game.Group::fullRun)

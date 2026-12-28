@@ -21,9 +21,26 @@ final class Game implements Serializable {
     // Ace can be added at the other end, so a 14-card run never forms.
     static final int MAX_OPEN_RUN = 5;
     static final int MAX_RUN_LENGTH = 13;
-    static final int JOKER = 52;
+    // Printed jokers (BangBoss, 28 Dec 2026 14:24 WIB): the four
+    // physical jokers are two JOKER WARNA (coloured) and two JOKER
+    // HITAM (black), each with a real joker picture on its face, not
+    // just a star. The variant is part of the physical card identity,
+    // so a card never changes colour moving from hand to table; both
+    // variants are wild and play identically.
+    static final int JOKER = 52;        // JOKER WARNA
     // Zero is the A♠ face in a sequence. Both physical A♠ cards are wild.
+    // The wild ace keeps its A♠★ face; it is not a printed joker.
     static final int WILD_ACE = 53;
+    static final int JOKER_BLACK = 54;  // JOKER HITAM
+    static final int MAX_CARD = JOKER_BLACK;
+
+    static boolean isPrintedJoker(int card) {
+        return card == JOKER || card == JOKER_BLACK;
+    }
+
+    static boolean isWild(int card) {
+        return isPrintedJoker(card) || card == WILD_ACE;
+    }
     static final String[] NAMES = {"Kamu", "Ayu", "Bima", "Citra", "Dewi"};
     static final int PLAYERS = NAMES.length;
     static final int HAND_SIZE = 20;
@@ -84,7 +101,7 @@ final class Game implements Serializable {
         List<Integer> jokers = new ArrayList<>();
         for (int pack = 0; pack < 2; pack++) {
             for (int card = 1; card < JOKER; card++) deck.add(card);
-            Collections.addAll(jokers, JOKER, JOKER, WILD_ACE);
+            Collections.addAll(jokers, JOKER, JOKER_BLACK, WILD_ACE);
         }
         boolean first = roundNumber == 1;
         if (first) Collections.shuffle(jokers, random);
@@ -131,12 +148,15 @@ final class Game implements Serializable {
     }
 
     static boolean hasJoker(List<Integer> cards) {
-        return cards.contains(JOKER) || cards.contains(WILD_ACE);
+        return cards.contains(JOKER) || cards.contains(JOKER_BLACK)
+                || cards.contains(WILD_ACE);
     }
 
     static String face(int card) {
         if (card == WILD_ACE) return "A♠★";
-        return card == JOKER ? "★" : RANKS[card % 13] + SUITS.charAt(card / 13);
+        if (card == JOKER) return "JOKER★";
+        if (card == JOKER_BLACK) return "JOKER☆";
+        return RANKS[card % 13] + SUITS.charAt(card / 13);
     }
 
     static final class Group implements Serializable {
@@ -178,11 +198,21 @@ final class Game implements Serializable {
             return joker == null ? faces.get(index) : joker;
         }
 
+        // Physical card behind each displayed face, so clients can draw
+        // the real JOKER WARNA/HITAM picture (and A♠★) on the table
+        // while the label keeps the represented value, e.g. ☆8♥.
+        List<Integer> physicals() {
+            List<Integer> cards = new ArrayList<>();
+            for (int i = 0; i < faces.size(); i++) cards.add(physicalAt(i));
+            return cards;
+        }
+
         String label() {
             StringBuilder s = new StringBuilder();
             for (int i = 0; i < faces.size(); i++) {
                 if (s.length() > 0) s.append("  ");
-                if (jokers.containsKey(keyAt(i))) s.append("★");
+                Integer wild = jokers.get(keyAt(i));
+                if (wild != null) s.append(wild == JOKER_BLACK ? "☆" : "★");
                 s.append(face(faces.get(i)));
             }
             return s.toString();
@@ -266,7 +296,7 @@ final class Game implements Serializable {
             }
             int face = added.get(played.size());
             int key = addedKeys.get(played.size());
-            for (int card : new int[]{face, JOKER, WILD_ACE}) {
+            for (int card : new int[]{face, JOKER, JOKER_BLACK, WILD_ACE}) {
                 if (Collections.frequency(hand, card) <= Collections.frequency(played, card)) continue;
                 if (card != face) result.jokers.put(key, card);
                 played.add(card);
@@ -375,7 +405,7 @@ final class Game implements Serializable {
                     for (int second = first + 1; second < 4; second++) {
                         if (!hand.contains(first * 13 + rank)
                                 || !hand.contains(second * 13 + rank)) continue;
-                        for (int joker : new int[]{JOKER, WILD_ACE}) {
+                        for (int joker : new int[]{JOKER, JOKER_BLACK, WILD_ACE}) {
                             if (!hand.contains(joker)) continue;
                             moves.add(new Move(new Group(Arrays.asList(
                                     first * 13 + rank, second * 13 + rank, joker), false, -1)));
@@ -390,8 +420,8 @@ final class Game implements Serializable {
     private static void addWildRuns(List<Move> moves, List<Integer> hand, List<Integer> run, int replacement) {
         int key = Group.jokerKey(replacement,
                 replacement % 13 == 0 && run.get(0) != replacement);
-        if (hand.contains(JOKER)) moves.add(new Move(new Group(run, true, key, JOKER)));
-        if (hand.contains(WILD_ACE)) moves.add(new Move(new Group(run, true, key, WILD_ACE)));
+        for (int joker : new int[]{JOKER, JOKER_BLACK, WILD_ACE})
+            if (hand.contains(joker)) moves.add(new Move(new Group(run, true, key, joker)));
     }
 
     // Start with a run. Thereafter some group must cover the first remaining card.
@@ -534,7 +564,8 @@ final class Game implements Serializable {
             return "Sambung kelompok " + (subset.target + 1) + " bisa: pilih "
                     + played + " saja, lepas kartu lain yang terpilih.";
         }
-        if (Collections.frequency(cards, JOKER) + Collections.frequency(cards, WILD_ACE) > 1)
+        if (Collections.frequency(cards, JOKER) + Collections.frequency(cards, JOKER_BLACK)
+                + Collections.frequency(cards, WILD_ACE) > 1)
             return "Kelompok baru maksimal satu joker. Pilih baris untuk menyambung.";
         for (int card : cards) {
             if (Collections.frequency(cards, card) > 1) return "Kartu sama persis. Pilih satu " + face(card) + " saja.";
@@ -611,7 +642,7 @@ final class Game implements Serializable {
     }
 
     private static int cardPoints(int card) {
-        if (card == JOKER || card == WILD_ACE) return -50;
+        if (isWild(card)) return -50;
         int rank = card % 13 + 1;
         return rank == 1 || rank >= 10 ? -10 : -rank;
     }

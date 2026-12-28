@@ -764,7 +764,13 @@ public class MainActivity extends Activity {
             boolean stack = group.fullRun();
             String stackKey = i + ":" + cards;
             boolean peeked = peekedStacks.contains(stackKey);
-            String shown = cards;
+            // Printed jokers on the table carry the joker glyph plus
+            // their represented value (🃏★8♥ warna, 🃏☆8♥ hitam);
+            // A♠★ keeps its ace face untouched.
+            String shown = cards.replace("JOKER★", "🃏JOKER★")
+                    .replace("JOKER☆", "🃏JOKER☆")
+                    .replaceAll("(^| )★", "$1🃏★")
+                    .replaceAll("(^| )☆", "$1🃏☆");
             if (stack && !peeked) {
                 String[] faces = cards.split("\\s+");
                 shown = faces[faces.length - 1] + "  ×" + faces.length + " · "
@@ -815,18 +821,33 @@ public class MainActivity extends Activity {
     }
 
     private TextView handCard(int c, boolean chosen, boolean playable, boolean mine) {
-        String caption = c == JOKER ? "★" : c == WILD_ACE ? "A♠\n★"
+        // Printed jokers carry a real joker picture: JOKER WARNA (52)
+        // coloured, JOKER HITAM (54) black. A♠★ keeps its ace face.
+        boolean printed = isPrintedJoker(c);
+        String caption = printed ? "JOKER" + (c == JOKER_BLACK ? "☆" : "★")
+                : c == WILD_ACE ? "A♠\n★"
                 : RANKS[c % 13] + "\n" + SUITS.charAt(c / 13);
-        TextView card = label(caption, compact ? 18 : 21, c < JOKER && c / 13 % 2 == 1 ? RED : INK);
+        TextView card = label(caption, compact ? 18 : 21,
+                printed ? (c == JOKER_BLACK ? 0xff22262b : 0xff8a1c34)
+                        : c < JOKER && c / 13 % 2 == 1 ? RED : INK);
+        if (printed) {
+            JokerDrawable art = new JokerDrawable(c == JOKER_BLACK);
+            int artSize = dp(compact ? 34 : 42);
+            art.setBounds(0, 0, artSize, artSize);
+            card.setCompoundDrawables(null, art, null, null);
+            card.setCompoundDrawablePadding(dp(1));
+        }
         card.setPadding(0, 0, 0, dp(2));
         card.addOnLayoutChangeListener((v, left, top, right, bottom, oldL, oldT, oldR, oldB) -> {
             // A♠ uses a wide emoji glyph on some Android versions.
             float width = (right - left) * (c == WILD_ACE ? .46f : .69f);
             float size = Math.min((bottom - top - dp(4)) * .39f, width);
-            card.setTextSize(TypedValue.COMPLEX_UNIT_PX, c == JOKER ? size * 1.25f : size);
+            card.setTextSize(TypedValue.COMPLEX_UNIT_PX, isPrintedJoker(c) ? size * .52f : size);
         });
         GradientDrawable paper = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 chosen ? new int[]{0xfffff6b5, GOLD, 0xffffaf35}
+                        : c == JOKER ? new int[]{0xfffff3d6, 0xffffd9a8}
+                        : c == JOKER_BLACK ? new int[]{0xfff4f1ea, 0xffd8d3c8}
                         : new int[]{0xffffffff, 0xfffffdf5, 0xffe6dfcf});
         paper.setCornerRadius(dp(5));
         paper.setStroke(dp(1), chosen ? 0xffffe48d : 0xfffcf8ee);
@@ -848,7 +869,7 @@ public class MainActivity extends Activity {
                 pulse.start();
             }
         }
-        card.setContentDescription((c == JOKER ? "Joker" : face(c))
+        card.setContentDescription((printed ? (c == JOKER_BLACK ? "JOKER HITAM" : "JOKER WARNA") : face(c))
                 + (chosen ? " dipilih" : playable ? " bisa dimainkan" : ""));
         return card;
     }

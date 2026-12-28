@@ -22,6 +22,9 @@ const nextFirstPlayer = extract('nextFirstPlayer');
 const subsetMoveFor = extract('subsetMoveFor');
 const groupLabel = extract('groupLabel');
 const playableIndexes = extract('playableIndexes');
+const faceOf = extract('faceOf');
+const isPrintedJoker = extract('isPrintedJoker');
+const jokerName = extract('jokerName');
 const formatDuration = extract('formatDuration');
 global.recapTable = recapTable;
 global.formatDuration = formatDuration;
@@ -39,14 +42,14 @@ assert(text.includes('Siap') && !text.includes('penuh'), text);
 
 // Pok joker (BangBoss 28 Des 2026): 2 kartu sama angka + joker bisa
 // diturunkan sebagai pok, baik joker cetak ★=52 maupun As sekop A♠★=53.
-for (const joker of [52, 53]) {
+for (const joker of [52, 54, 53]) {
   const jokerHand = [6, 19, joker, 40];
   const pokJokerMove = {cards: [6, 19, joker], target: -1,
-    label: joker === 52 ? '7♠  7♥  ★' : '7♠  7♥  A♠★'};
+    label: joker === 52 ? '7♠  7♥  JOKER★' : joker === 54 ? '7♠  7♥  JOKER☆' : '7♠  7♥  A♠★'};
   valid = matchesFor([pokJokerMove], jokerHand, new Set([0, 1, 2]), 0);
   assert.deepStrictEqual(valid, [pokJokerMove], 'pok joker harus bisa turun walau target seri');
   text = guidanceFor({valid, targetGroup: 0, selectedCount: 3, opened: true});
-  assert(text.includes('Siap') && text.includes('★'), text);
+  assert(text.includes('Siap') && /[★☆]/.test(text), text);
 }
 text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 3, opened: true});
 assert(text.includes('2 kartu sama angka + joker'), text);
@@ -239,4 +242,16 @@ assert.deepStrictEqual(
 assert.strictEqual(playableIndexes([], [6, 19]).size, 0);
 assert.strictEqual(playableIndexes(null, [6, 19]).size, 0);
 
-console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, penurun pertama PvP, subset pok, gambar hasil, dan visual Paket 1 lulus.');
+
+// Joker cetak bergambar (BangBoss, 28 Des 2026 14:24 WIB): 52 = JOKER
+// WARNA, 54 = JOKER HITAM, 53 = A♠★ tetap As sekop berbintang.
+assert.strictEqual(faceOf(52), 'JOKER★');
+assert.strictEqual(faceOf(54), 'JOKER☆');
+assert.strictEqual(faceOf(53), 'A♠★');
+assert(isPrintedJoker(52) && isPrintedJoker(54) && !isPrintedJoker(53));
+assert.strictEqual(jokerName(52), 'JOKER WARNA');
+assert.strictEqual(jokerName(54), 'JOKER HITAM');
+// Label kelompok joker hitam tetap terbaca nilai wakilnya.
+assert.strictEqual(groupLabel('5♥  6♥  ☆8♥', true, null), 'SERI ♥');
+assert.strictEqual(groupLabel('7♠  7♥  JOKER☆', false, null), 'POK 7');
+console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, penurun pertama PvP, subset pok, gambar hasil, dan visual Paket 1, dan joker warna/hitam lulus.');

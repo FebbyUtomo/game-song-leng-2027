@@ -190,7 +190,7 @@ final class RoomApi {
             int size = index(in, Game.HAND_SIZE + 1);
             if (i == state.seat) {
                 List<Integer> cards = new ArrayList<>();
-                for (int j = 0; j < size; j++) cards.add(index(in, Game.WILD_ACE + 1));
+                for (int j = 0; j < size; j++) cards.add(index(in, Game.MAX_CARD + 1));
                 game.hands.add(cards);
             } else game.hands.add(Collections.nCopies(size, -1));
         }
@@ -204,14 +204,14 @@ final class RoomApi {
                 if (!run || wildCard < 2 || wildCard > 6) throw new IOException();
                 for (int j = 0; j < wildCard; j++) {
                     int face = index(in, Game.JOKER + 15);
-                    int joker = index(in, Game.WILD_ACE + 1);
+                    int joker = index(in, Game.MAX_CARD + 1);
                     if (joker < Game.JOKER || group.jokers.put(face, joker) != null) throw new IOException();
                 }
             }
             List<Integer> faces = group.faces;
             int count = index(in, run ? 14 : 15);
             if (count < 3) throw new IOException();
-            for (int j = 0; j < count; j++) faces.add(index(in, run ? Game.JOKER : Game.WILD_ACE + 1));
+            for (int j = 0; j < count; j++) faces.add(index(in, run ? Game.JOKER : Game.MAX_CARD + 1));
             for (int key : group.jokers.keySet())
                 if (!faces.contains(key % 54)) throw new IOException();
             game.table.add(group);
@@ -229,7 +229,7 @@ final class RoomApi {
                 if (i == state.seat) continue;
                 int size = game.hands.get(i).size();
                 List<Integer> cards = new ArrayList<>(size);
-                for (int j = 0; j < size; j++) cards.add(index(in, Game.WILD_ACE + 1));
+                for (int j = 0; j < size; j++) cards.add(index(in, Game.MAX_CARD + 1));
                 game.hands.set(i, cards);
             }
         }

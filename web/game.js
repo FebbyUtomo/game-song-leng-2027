@@ -213,21 +213,60 @@ function passMessage(t) {
     : 'Tak ada langkah. Lewat hingga ronde berikutnya.';
 }
 function inferRun(label) {
-  const faces = label.split(/\s+/).filter(Boolean).map(f => f.replace('★', ''));
+  const faces = label.split(/\s+/).filter(Boolean).map(f => f.replace(/[★☆]/, ''));
   if (faces.length < 3) return false;
   const suit = faces[0].slice(-1);
   return faces.every(f => f.endsWith(suit));
 }
 function faceOf(value) {
-  return value === 52 ? '★' : value === 53 ? 'A♠★' :
+  return value === 52 ? 'JOKER★' : value === 54 ? 'JOKER☆' : value === 53 ? 'A♠★' :
     'A 2 3 4 5 6 7 8 9 10 J Q K'.split(' ')[value % 13] + '♠♥♣♦'[Math.floor(value / 13)];
+}
+// Printed jokers (BangBoss, 28 Dec 2026 14:24 WIB): two JOKER WARNA
+// (52, coloured) and two JOKER HITAM (54, black), each with a real
+// joker picture, not just a star. The wild ace A♠★ (53) keeps its own
+// face. Art is drawn as inline SVG, no external assets.
+function isPrintedJoker(value) {
+  return value === 52 || value === 54;
+}
+function jokerName(value) {
+  return value === 54 ? 'JOKER HITAM' : 'JOKER WARNA';
+}
+function jokerArt(value) {
+  const black = value === 54;
+  const hat = black ? '#2b2f36' : '#c32044';
+  const hat2 = black ? '#565d66' : '#0e7a6d';
+  const bell = black ? '#9aa1a9' : '#f2c14e';
+  const skin = black ? '#e8e4da' : '#ffe3c2';
+  const nose = black ? '#3a3f46' : '#e2543e';
+  const collar = black ? '#454b53' : '#7b2d8b';
+  const star = black ? '#22262b' : '#b57313';
+  const art = document.createElement('span');
+  art.className = 'joker-art ' + (black ? 'joker-black' : 'joker-color');
+  art.setAttribute('aria-hidden', 'true');
+  art.innerHTML =
+    '<svg viewBox="0 0 64 64" role="img" aria-label="' + jokerName(value) + '">' +
+    '<path d="M14 26 Q4 8 16 6 Q20 16 24 22 Z" fill="' + hat + '"/>' +
+    '<path d="M50 26 Q60 8 48 6 Q44 16 40 22 Z" fill="' + hat2 + '"/>' +
+    '<path d="M24 22 Q32 4 40 22 Q32 27 24 22 Z" fill="' + hat + '"/>' +
+    '<circle cx="15" cy="7" r="4" fill="' + bell + '"/>' +
+    '<circle cx="49" cy="7" r="4" fill="' + bell + '"/>' +
+    '<circle cx="32" cy="5" r="4" fill="' + bell + '"/>' +
+    '<ellipse cx="32" cy="36" rx="14" ry="15" fill="' + skin + '"/>' +
+    '<circle cx="26" cy="33" r="2.2" fill="#22262b"/>' +
+    '<circle cx="38" cy="33" r="2.2" fill="#22262b"/>' +
+    '<circle cx="32" cy="39" r="3.4" fill="' + nose + '"/>' +
+    '<path d="M24 44 Q32 51 40 44" fill="none" stroke="#22262b" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<path d="M14 62 L22 52 L28 60 L32 52 L36 60 L42 52 L50 62 Z" fill="' + collar + '"/>' +
+    '<text x="32" y="61" text-anchor="middle" font-size="9" fill="' + star + '">★</text></svg>';
+  return art;
 }
 // Chip label above a table group (Paket 1 mockup): full stacks name
 // their range, runs their suit, pok their rank.
 function groupLabel(group, isRun, stack) {
   if (stack) return '★ PENUH ×' + stack.count + ' · ' + stack.range;
   const faces = group.split(/\s+/).filter(Boolean);
-  const plain = faces.map(f => f.replace('★', '')).filter(f => f.length > 1);
+  const plain = faces.map(f => f.replace(/[★☆]/, '')).filter(f => f.length > 1 && !f.startsWith('JOKER'));
   if (!plain.length) return 'JOKER';
   return isRun ? 'SERI ' + plain[0].slice(-1)
     : 'POK ' + plain[0].slice(0, -1);
@@ -293,7 +332,17 @@ function board(t) {
       row.title = 'Tumpukan ' + stack.count + ' kartu: ' + group;
       row.setAttribute('aria-label', row.title + '. Seri penuh terkunci. Ketuk untuk melihat isinya.');
     } else {
-      for (const face of group.split(/\s+/)) cards.append(element('span', face, 'mini ' + color(face)));
+      const physicals = t.groupCards && t.groupCards[i];
+      group.split(/\s+/).forEach((face, at) => {
+        const physical = physicals && physicals[at];
+        if (isPrintedJoker(physical)) {
+          const mini = element('span', null,
+            'mini joker-mini ' + (physical === 54 ? 'joker-black' : 'joker-color'));
+          mini.append(jokerArt(physical), element('span', face, 'joker-value'));
+          mini.title = jokerName(physical) + ' sebagai ' + face.replace(/[★☆]/, '');
+          cards.append(mini);
+        } else cards.append(element('span', face, 'mini ' + color(face)));
+      });
       if (stack) cards.append(element('small', 'ketuk untuk lipat', 'stack-range'));
     }
     row.append(cards);
@@ -397,15 +446,18 @@ function render() {
   const playable = playableIndexes(t.moves, t.hand);
   for (const {value,i} of cards) {
     const face = faceOf(value);
-    const card = button(face.slice(0,-1), () => {
+    const printed = isPrintedJoker(value);
+    const card = button(printed ? '' : face.slice(0,-1), () => {
       if (!t.moves) return;
       if (selected.has(i)) selected.delete(i); else selected.add(i);
       if (!selected.size || selected.size >= 3) target = -1;
       update();
-    }, 'face ' + color(face) + (t.moves?.length ? (playable.has(i) ? ' playable' : ' dim') : ''));
-    card.append(element('span', face.slice(-1)));
+    }, 'face ' + color(face) + (printed ? ' joker-face ' + (value === 54 ? 'joker-black' : 'joker-color') : '') + (t.moves?.length ? (playable.has(i) ? ' playable' : ' dim') : ''));
+    if (printed) card.append(jokerArt(value),
+      element('span', 'JOKER' + (value === 54 ? '☆' : '★'), 'joker-word'));
+    else card.append(element('span', face.slice(-1)));
     card.dataset.index = i;
-    card.setAttribute('aria-label', face);
+    card.setAttribute('aria-label', printed ? jokerName(value) : face);
     hand.append(card);
   }
   const actions = element('div', null, 'actions');
@@ -420,7 +472,7 @@ function render() {
   update();
 }
 function rank(c) { return c >= 52 ? c : c % 13; }
-function color(face) { return face.includes('★') ? 'wild' : /[♥♦]/.test(face) ? 'red' : ''; }
+function color(face) { return /[★☆]/.test(face) ? 'wild' : /[♥♦]/.test(face) ? 'red' : ''; }
 function hint() {
   const move = table.moves[table.hint];
   target = move.target;
@@ -518,7 +570,7 @@ function guidanceFor(state) {
 // its star in the range, e.g. 2♦–★A♦ or ★2♦–A♦.
 function stackInfo(label, isRun) {
   const faces = label.split(/\s+/).filter(Boolean);
-  const rank = face => face.replace('★', '').slice(0, -1);
+  const rank = face => face.replace(/[★☆]/, '').slice(0, -1);
   const first = rank(faces[0] || ''), last = rank(faces[faces.length-1] || '');
   if (!isRun || faces.length !== 13
       || !((first === '2' && last === 'A') || (first === 'A' && last === 'K')))
@@ -597,7 +649,7 @@ function choose() {
   $('pickerTitle').textContent = choices.some(m => m.kind === 'pok')
     ? 'Pilih sambungan: seri atau Pok' : 'Pilih posisi joker';
   $('choices').replaceChildren(...choices.map(m => button(
-    (m.target >= 0 ? 'Sambung kelompok ' + (m.target+1) + ' · ' : 'Kelompok baru · ') + m.label, () => submit(m))));
+    (m.target >= 0 ? 'Sambung kelompok ' + (m.target+1) + ' · ' : 'Kelompok baru · ') + m.label.replaceAll('JOKER★', 'JOKER WARNA★').replaceAll('JOKER☆', 'JOKER HITAM☆'), () => submit(m))));
   $('picker').showModal();
 }
 
