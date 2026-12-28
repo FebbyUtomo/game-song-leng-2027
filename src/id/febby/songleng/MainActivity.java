@@ -832,8 +832,8 @@ public class MainActivity extends Activity {
                         : c < JOKER && c / 13 % 2 == 1 ? RED : INK);
         if (printed) {
             JokerDrawable art = new JokerDrawable(c == JOKER_BLACK);
-            int artSize = dp(compact ? 34 : 42);
-            art.setBounds(0, 0, artSize, artSize);
+            // Jester Klasik art is portrait 100x140 like a real card face.
+            art.setBounds(0, 0, dp(compact ? 30 : 38), dp(compact ? 42 : 53));
             card.setCompoundDrawables(null, art, null, null);
             card.setCompoundDrawablePadding(dp(1));
         }

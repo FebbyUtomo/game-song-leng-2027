@@ -233,32 +233,97 @@ function jokerName(value) {
   return value === 54 ? 'JOKER HITAM' : 'JOKER WARNA';
 }
 function jokerArt(value) {
+  // Jester Klasik (BangBoss's pick, 28 Dec 2026 14:29 WIB): a detailed
+  // classic playing-card jester in a 100x140 portrait frame — three
+  // curled hat points with gold bells, white clown face, ruffle collar,
+  // diamond costume, vertical JOKER lettering on both edges like a real
+  // joker card, plus the wild star. Same drawing, two palettes:
+  // JOKER WARNA (red/teal/gold) and JOKER HITAM (black/grey/silver).
   const black = value === 54;
-  const hat = black ? '#2b2f36' : '#c32044';
-  const hat2 = black ? '#565d66' : '#0e7a6d';
-  const bell = black ? '#9aa1a9' : '#f2c14e';
-  const skin = black ? '#e8e4da' : '#ffe3c2';
-  const nose = black ? '#3a3f46' : '#e2543e';
-  const collar = black ? '#454b53' : '#7b2d8b';
-  const star = black ? '#22262b' : '#b57313';
+  const hatA = black ? '#22262b' : '#c32044';
+  const hatB = black ? '#565d66' : '#0e7a6d';
+  const hatC = black ? '#3a3f46' : '#7b2d8b';
+  const bell = black ? '#c7ccd1' : '#f2c14e';
+  const skin = black ? '#f2efe8' : '#fff1dc';
+  const cheek = black ? '#b9bec4' : '#f6a6a6';
+  const nose = black ? '#22262b' : '#e2543e';
+  const hair = black ? '#454b53' : '#e07b2a';
+  const frame = black ? '#565d66' : '#b57313';
+  const costume = black ? '#2b2f36' : '#14532d';
+  const ink = '#22262b';
   const art = document.createElement('span');
   art.className = 'joker-art ' + (black ? 'joker-black' : 'joker-color');
   art.setAttribute('aria-hidden', 'true');
   art.innerHTML =
-    '<svg viewBox="0 0 64 64" role="img" aria-label="' + jokerName(value) + '">' +
-    '<path d="M14 26 Q4 8 16 6 Q20 16 24 22 Z" fill="' + hat + '"/>' +
-    '<path d="M50 26 Q60 8 48 6 Q44 16 40 22 Z" fill="' + hat2 + '"/>' +
-    '<path d="M24 22 Q32 4 40 22 Q32 27 24 22 Z" fill="' + hat + '"/>' +
-    '<circle cx="15" cy="7" r="4" fill="' + bell + '"/>' +
-    '<circle cx="49" cy="7" r="4" fill="' + bell + '"/>' +
-    '<circle cx="32" cy="5" r="4" fill="' + bell + '"/>' +
-    '<ellipse cx="32" cy="36" rx="14" ry="15" fill="' + skin + '"/>' +
-    '<circle cx="26" cy="33" r="2.2" fill="#22262b"/>' +
-    '<circle cx="38" cy="33" r="2.2" fill="#22262b"/>' +
-    '<circle cx="32" cy="39" r="3.4" fill="' + nose + '"/>' +
-    '<path d="M24 44 Q32 51 40 44" fill="none" stroke="#22262b" stroke-width="2.4" stroke-linecap="round"/>' +
-    '<path d="M14 62 L22 52 L28 60 L32 52 L36 60 L42 52 L50 62 Z" fill="' + collar + '"/>' +
-    '<text x="32" y="61" text-anchor="middle" font-size="9" fill="' + star + '">★</text></svg>';
+    '<svg viewBox="0 0 100 140" role="img" aria-label="' + jokerName(value) + '">' +
+    // Ornate double frame with corner suit ornaments.
+    '<rect x="3" y="3" width="94" height="134" rx="8" fill="none" stroke="' + frame + '" stroke-width="2"/>' +
+    '<rect x="7" y="7" width="86" height="126" rx="6" fill="none" stroke="' + frame + '" stroke-width=".8" stroke-dasharray="3 3"/>' +
+    '<text x="14" y="17" font-size="9" fill="' + hatA + '">♠</text>' +
+    '<text x="80" y="17" font-size="9" fill="' + hatB + '">♥</text>' +
+    '<text x="14" y="131" font-size="9" fill="' + hatB + '">♣</text>' +
+    '<text x="80" y="131" font-size="9" fill="' + hatA + '">♦</text>' +
+    // Vertical JOKER lettering on both edges, like a real joker card.
+    '<text transform="translate(13 70) rotate(-90)" text-anchor="middle" font-size="9" font-weight="bold" letter-spacing="3" fill="' + hatA + '">JOKER</text>' +
+    '<text transform="translate(87 70) rotate(90)" text-anchor="middle" font-size="9" font-weight="bold" letter-spacing="3" fill="' + hatA + '">JOKER</text>' +
+    // Costume shoulders with diamond pattern (behind collar).
+    '<path d="M24 138 C27 119 38 111 50 111 C62 111 73 119 76 138 Z" fill="' + costume + '"/>' +
+    '<path d="M38 122 l5 6 -5 6 -5 -6 Z" fill="' + hatA + '"/>' +
+    '<path d="M62 122 l5 6 -5 6 -5 -6 Z" fill="' + hatB + '"/>' +
+    '<path d="M50 126 l5 6 -5 6 -5 -6 Z" fill="' + bell + '"/>' +
+    // Three curled hat points.
+    '<path d="M42 44 C30 36 17 38 11 27 C19 25 23 19 21 10 C31 16 39 27 43 38 Z" fill="' + hatA + '"/>' +
+    '<path d="M58 44 C70 36 83 38 89 27 C81 25 77 19 79 10 C69 16 61 27 57 38 Z" fill="' + hatB + '"/>' +
+    '<path d="M39 42 C41 26 45 15 50 7 C55 15 59 26 61 42 C54 37 46 37 39 42 Z" fill="' + hatC + '"/>' +
+    '<circle cx="28" cy="30" r="2.4" fill="' + bell + '"/>' +
+    '<circle cx="72" cy="30" r="2.4" fill="' + bell + '"/>' +
+    '<circle cx="50" cy="24" r="2.4" fill="' + bell + '"/>' +
+    // Gold bells with highlights at every point tip.
+    '<circle cx="21" cy="10" r="5" fill="' + bell + '" stroke="' + frame + '"/>' +
+    '<circle cx="79" cy="10" r="5" fill="' + bell + '" stroke="' + frame + '"/>' +
+    '<circle cx="50" cy="7" r="5" fill="' + bell + '" stroke="' + frame + '"/>' +
+    '<circle cx="19.5" cy="8.5" r="1.6" fill="#fff"/>' +
+    '<circle cx="77.5" cy="8.5" r="1.6" fill="#fff"/>' +
+    '<circle cx="48.5" cy="5.5" r="1.6" fill="#fff"/>' +
+    // Hair tufts and ears.
+    '<circle cx="30" cy="60" r="6" fill="' + hair + '"/>' +
+    '<circle cx="70" cy="60" r="6" fill="' + hair + '"/>' +
+    '<circle cx="31" cy="70" r="4" fill="' + skin + '" stroke="' + ink + '" stroke-width=".7"/>' +
+    '<circle cx="69" cy="70" r="4" fill="' + skin + '" stroke="' + ink + '" stroke-width=".7"/>' +
+    // White clown face.
+    '<ellipse cx="50" cy="69" rx="19" ry="23" fill="' + skin + '" stroke="' + ink + '" stroke-width=".8"/>' +
+    // Hat band over the forehead, dotted.
+    '<path d="M32 50 Q50 41 68 50 L66 58 Q50 50 34 58 Z" fill="' + hatC + '"/>' +
+    '<circle cx="41" cy="51" r="1.8" fill="' + bell + '"/>' +
+    '<circle cx="50" cy="49" r="1.8" fill="' + bell + '"/>' +
+    '<circle cx="59" cy="51" r="1.8" fill="' + bell + '"/>' +
+    // Brows, eyes with highlights, lashes.
+    '<path d="M38 62 Q43 59 47 62" fill="none" stroke="' + ink + '" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<path d="M53 62 Q57 59 62 62" fill="none" stroke="' + ink + '" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<ellipse cx="42.5" cy="67" rx="3.4" ry="4" fill="#fff" stroke="' + ink + '" stroke-width=".7"/>' +
+    '<ellipse cx="57.5" cy="67" rx="3.4" ry="4" fill="#fff" stroke="' + ink + '" stroke-width=".7"/>' +
+    '<circle cx="42.5" cy="67.5" r="1.9" fill="' + ink + '"/>' +
+    '<circle cx="57.5" cy="67.5" r="1.9" fill="' + ink + '"/>' +
+    '<circle cx="43.2" cy="66.7" r=".7" fill="#fff"/>' +
+    '<circle cx="58.2" cy="66.7" r=".7" fill="#fff"/>' +
+    // Rosy cheeks and the red nose.
+    '<ellipse cx="37" cy="76" rx="4.6" ry="3.2" fill="' + cheek + '" opacity=".85"/>' +
+    '<ellipse cx="63" cy="76" rx="4.6" ry="3.2" fill="' + cheek + '" opacity=".85"/>' +
+    '<circle cx="50" cy="73" r="5" fill="' + nose + '"/>' +
+    '<circle cx="48.3" cy="71.3" r="1.6" fill="#fff" opacity=".85"/>' +
+    // Wide grin with teeth.
+    '<path d="M38 82 Q50 95 62 82 Q50 88 38 82 Z" fill="#7f1d1d"/>' +
+    '<path d="M41 83.5 Q50 88 59 83.5 L57.5 86.5 Q50 90 42.5 86.5 Z" fill="#fff"/>' +
+    '<path d="M38 82 Q50 95 62 82" fill="none" stroke="' + ink + '" stroke-width="1.6" stroke-linecap="round"/>' +
+    '<rect x="44" y="88" width="12" height="17" fill="' + skin + '"/>' +
+    // Layered ruffle collar with the wild-star medallion.
+    '<circle cx="33" cy="103" r="7" fill="' + hatB + '"/>' +
+    '<circle cx="67" cy="103" r="7" fill="' + hatA + '"/>' +
+    '<circle cx="41" cy="108" r="7.5" fill="' + hatA + '"/>' +
+    '<circle cx="59" cy="108" r="7.5" fill="' + hatB + '"/>' +
+    '<circle cx="50" cy="110" r="8" fill="' + bell + '" stroke="' + frame + '"/>' +
+    '<text x="50" y="114.5" text-anchor="middle" font-size="11" fill="' + ink + '">' + (black ? '☆' : '★') + '</text>' +
+    '</svg>';
   return art;
 }
 // Chip label above a table group (Paket 1 mockup): full stacks name

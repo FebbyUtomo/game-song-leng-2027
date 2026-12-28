@@ -260,20 +260,21 @@ header strong{color:#e8c476;font-family:Georgia,serif}
   .group-chip{font-size:8px;padding:0 6px}}
 
 .group.stack .group-cards{margin-top:7px}
-/* Printed joker faces: JOKER WARNA (coloured) vs JOKER HITAM (black),
-   real joker picture + JOKER word + star (BangBoss, 28 Dec 2026). */
+/* Printed joker faces, Jester Klasik (BangBoss's pick, 28 Dec 2026
+   14:29 WIB): detailed classic jester, portrait 100x140 art with
+   vertical JOKER lettering; WARNA coloured vs HITAM black. */
 .joker-art{display:block;line-height:0}
 .joker-art svg{width:100%;height:auto;display:block}
 .face.joker-face{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px}
-.face.joker-face .joker-art{width:min(52px,90%)}
+.face.joker-face .joker-art{width:min(46px,92%)}
 .face .joker-word{font-size:clamp(9px,1.4vw,13px);letter-spacing:1px;line-height:1}
 .face.joker-color{background:linear-gradient(160deg,#fff3d6,#ffd9a8);color:#8a1c34}
 .face.joker-black{background:linear-gradient(160deg,#f4f1ea,#d8d3c8);color:#22262b}
 .face.joker-face.selected{background:linear-gradient(160deg,#fff3cf,#ffdf91)}
 .mini.joker-mini{display:inline-flex;flex-direction:column;align-items:center;gap:0;padding:3px 4px 2px;vertical-align:middle}
-.mini.joker-mini .joker-art{width:24px}
+.mini.joker-mini .joker-art{width:23px}
 .mini .joker-value{font-size:13px;line-height:1.1}
 .mini.joker-color{background:linear-gradient(160deg,#fff3d6,#ffd9a8);color:#8a1c34}
 .mini.joker-black{background:linear-gradient(160deg,#f4f1ea,#d8d3c8);color:#22262b}
-@media(max-width:760px){.face.joker-face .joker-art{width:min(40px,90%)}
-  .face .joker-word{font-size:9px}.mini.joker-mini .joker-art{width:20px}}
+@media(max-width:760px){.face.joker-face .joker-art{width:min(31px,92%)}
+  .face .joker-word{font-size:9px}.mini.joker-mini .joker-art{width:19px}}
