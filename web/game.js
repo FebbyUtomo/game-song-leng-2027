@@ -218,17 +218,47 @@ function inferRun(label) {
   const suit = faces[0].slice(-1);
   return faces.every(f => f.endsWith(suit));
 }
+function faceOf(value) {
+  return value === 52 ? '★' : value === 53 ? 'A♠★' :
+    'A 2 3 4 5 6 7 8 9 10 J Q K'.split(' ')[value % 13] + '♠♥♣♦'[Math.floor(value / 13)];
+}
+// Chip label above a table group (Paket 1 mockup): full stacks name
+// their range, runs their suit, pok their rank.
+function groupLabel(group, isRun, stack) {
+  if (stack) return '★ PENUH ×' + stack.count + ' · ' + stack.range;
+  const faces = group.split(/\s+/).filter(Boolean);
+  const plain = faces.map(f => f.replace('★', '')).filter(f => f.length > 1);
+  if (!plain.length) return 'JOKER';
+  return isRun ? 'SERI ' + plain[0].slice(-1)
+    : 'POK ' + plain[0].slice(0, -1);
+}
+// Hand indexes that appear in at least one legal move from the move
+// generator; duplicates share the mark since the cards are identical.
+function playableIndexes(moves, hand) {
+  const values = new Set();
+  for (const move of moves || []) for (const card of move.cards) values.add(card);
+  const indexes = new Set();
+  hand.forEach((value, i) => { if (values.has(value)) indexes.add(i); });
+  return indexes;
+}
 function board(t) {
   const heading = element('div', null, 'row');
-  heading.append(element('h3', 'Ronde ' + t.round + ' / ' + t.rounds),
-    element('h3', t.over ? t.result : t.moves ? 'Giliranmu' : 'Giliran ' + t.names[t.turn]));
+  heading.append(element('span', 'RONDE ' + t.round + ' / ' + t.rounds
+      + (t.code ? ' · PVP' : ' · KOMPUTER'), 'pill'),
+    element('h3', t.over ? t.result : t.moves ? 'Giliranmu' : 'Giliran ' + t.names[t.turn],
+      'turn-label'));
   const players = element('div', null, 'players');
   t.names.forEach((name, i) => {
-    const seat = element('div', i === t.seat ? 'Kamu' : name, 'player' + (!t.over && i === t.turn ? ' active' : ''));
-    seat.title = name;
-    const count = element('small', t.sizes[i] + ' kartu');
-    const action = element('small', lastAction(t.last[i]));
-    seat.append(count, action);
+    const active = !t.over && i === t.turn;
+    const seat = element('div', null, 'player' + (active ? ' active' : ''));
+    seat.title = name + ' · ' + t.sizes[i] + ' kartu';
+    const wrap = element('span', null, 'avatar-wrap');
+    wrap.append(element('span', (name || '?').trim().charAt(0).toUpperCase() || '?',
+        'avatar' + (active ? ' turn' : '')),
+      element('span', t.sizes[i], 'count-badge'));
+    seat.append(wrap,
+      element('span', i === t.seat ? 'Kamu' : name, 'player-name'),
+      element('small', active ? 'giliran' : lastAction(t.last[i]), 'player-status'));
     players.append(seat);
   });
   const felt = element('div', null, 'felt');
@@ -251,18 +281,22 @@ function board(t) {
       target = target === i ? -1 : i;
       update();
     }, 'group' + (stack ? ' stack' : '') + (open ? ' peeked' : ''));
-    row.append(element('b', i+1));
+    row.append(element('span', groupLabel(group, t.runs ? t.runs[i] : inferRun(group), stack),
+      'group-chip' + (stack ? ' full' : '')));
+    const cards = element('span', null, 'group-cards');
+    cards.append(element('b', i+1));
     if (stack && !open) {
       const pile = element('span', null, 'pile');
       pile.append(element('span', stack.top, 'mini ' + color(stack.top)),
         element('span', '×' + stack.count, 'badge'));
-      row.append(pile, element('small', stack.range, 'stack-range'));
+      cards.append(pile);
       row.title = 'Tumpukan ' + stack.count + ' kartu: ' + group;
       row.setAttribute('aria-label', row.title + '. Seri penuh terkunci. Ketuk untuk melihat isinya.');
     } else {
-      for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
-      if (stack) row.append(element('small', 'ketuk untuk lipat', 'stack-range'));
+      for (const face of group.split(/\s+/)) cards.append(element('span', face, 'mini ' + color(face)));
+      if (stack) cards.append(element('small', 'ketuk untuk lipat', 'stack-range'));
     }
+    row.append(cards);
     felt.append(row);
   });
   return {heading, players, felt};
@@ -360,15 +394,15 @@ function render() {
   const hand = element('div', null, 'hand');
   const cards = t.hand.map((value,i) => ({value,i}));
   if (byRank) cards.sort((a,b) => rank(a.value) - rank(b.value));
+  const playable = playableIndexes(t.moves, t.hand);
   for (const {value,i} of cards) {
-    const face = value === 52 ? '★' : value === 53 ? 'A♠★' :
-      'A 2 3 4 5 6 7 8 9 10 J Q K'.split(' ')[value%13] + '♠♥♣♦'[Math.floor(value/13)];
+    const face = faceOf(value);
     const card = button(face.slice(0,-1), () => {
       if (!t.moves) return;
       if (selected.has(i)) selected.delete(i); else selected.add(i);
       if (!selected.size || selected.size >= 3) target = -1;
       update();
-    }, 'face ' + color(face));
+    }, 'face ' + color(face) + (t.moves?.length ? (playable.has(i) ? ' playable' : ' dim') : ''));
     card.append(element('span', face.slice(-1)));
     card.dataset.index = i;
     card.setAttribute('aria-label', face);
@@ -518,9 +552,13 @@ function update() {
   storage('sessionStorage', 'selection', JSON.stringify({
     key:selectionKey(), cards:[...selected], target, byRank
   }));
+  const playable = playableIndexes(table.moves, table.hand);
   document.querySelectorAll('.face').forEach(node => {
-    const on = selected.has(Number(node.dataset.index));
+    const index = Number(node.dataset.index);
+    const on = selected.has(index);
     node.classList.toggle('selected', on);
+    node.classList.toggle('playable', !on && playable.has(index));
+    node.classList.toggle('dim', !on && !!table.moves?.length && !playable.has(index));
     node.setAttribute('aria-pressed', on);
   });
   let text;
@@ -533,7 +571,12 @@ function update() {
       : target >= 0 ? target : -1;
     document.querySelectorAll('.group').forEach((node,i) => node.classList.toggle('selected', i === focus));
     $('play').disabled = !valid.length;
-    $('play').textContent = valid.length && valid.every(move => move.target >= 0) ? 'Sambung' : 'Turunkan';
+    const choices = [...new Map(valid.map(m => [m.target + ':' + m.label, m])).values()];
+    const verb = valid.length && valid.every(move => move.target >= 0) ? 'Sambung' : 'Turunkan';
+    $('play').textContent = !valid.length ? 'Turunkan'
+      : choices.length > 1 ? verb + ' · ' + choices.length + ' pilihan'
+      : choices[0].cards.length >= 20 ? verb + ' semua 20 kartu'
+      : verb + ' ' + choices[0].cards.map(faceOf).join(' ');
     const placements = [...new Set(valid.map(move => move.joker).filter(Boolean))];
     text = guidanceFor({valid, targetGroup: target,
       selectedCount: selected.size, opened: table.opened,

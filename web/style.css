@@ -177,3 +177,86 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .recap-table .recap-total{font-weight:800;color:var(--gold)}
 .next-first{color:var(--mint);font-weight:650}
 @media(max-width:760px){.recap-table{font-size:14px}.recap-table th,.recap-table td{padding:6px 7px}}
+
+/* Paket 1 visual (mockup disetujui BangBoss 28 Des 2026): felt
+   bergradasi + tekstur halus + vignette, avatar lawan, chip kelompok,
+   kartu krem bayangan lembut, terpilih glow emas, bisa dimainkan
+   berdenyut halus, yang tidak bisa redup. */
+body{background:
+  repeating-linear-gradient(45deg,#ffffff05 0 2px,transparent 2px 4px),
+  radial-gradient(ellipse at 50% 32%,#14532d 0%,#0b3d24 55%,#052a18 100%) fixed}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(ellipse at 50% 45%,transparent 55%,#00000059 100%)}
+header,main{position:relative;z-index:1}
+header strong{color:#e8c476;font-family:Georgia,serif}
+#status{border:1px solid #c9a24b;color:#e8c476;border-radius:999px;padding:3px 10px}
+.pill{border:1px solid #c9a24b;color:#e8c476;border-radius:999px;
+  padding:3px 11px;font-size:11px;letter-spacing:1.5px;font-weight:700}
+.turn-label{margin:0;color:var(--text)}
+.gold{background:linear-gradient(145deg,#f6dc9a,#e0b45c);box-shadow:0 4px 10px #0006}
+.actions button:not(.gold){border-color:#e8c47699;color:#e8c476;background:#00000026}
+.players{gap:8px}
+.player{display:flex;flex-direction:column;align-items:center;gap:2px;
+  background:#0000002e;border-color:#ffffff1f;padding:8px 4px 7px}
+.player.active{background:#00000038;border-color:#ffd97088}
+.avatar-wrap{position:relative;display:inline-block;line-height:0}
+.avatar{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font:700 19px Georgia,serif;color:#062a18;
+  background:linear-gradient(145deg,#f0d48a,#c9a24b);
+  border:2px solid #ffffff40;box-shadow:0 3px 8px #0007}
+.avatar.turn{box-shadow:0 0 0 3px #ffd970,0 0 18px #ffd970}
+.count-badge{position:absolute;right:-8px;top:-7px;background:#7f1d1d;color:#fff;
+  border:1px solid #f5e6c4;border-radius:999px;font-size:10px;font-weight:700;
+  line-height:1;padding:2px 6px}
+.player-name{font-size:13px;font-weight:650;max-width:100%;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.player-status{font-size:11px;color:#b9d2ba;max-width:100%;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.player.active .player-status{color:#ffd970;font-weight:700}
+.felt{background:
+  repeating-linear-gradient(45deg,#ffffff04 0 2px,transparent 2px 4px),
+  radial-gradient(ellipse at 50% 38%,#17603a 0%,#0e4a2c 58%,#08331f 100%);
+  border:1px solid #9cc59855;box-shadow:inset 0 0 55px #00000080,0 10px 26px #0006;
+  align-items:flex-start}
+.group{flex-direction:column;align-items:flex-start;gap:4px;background:none;padding:2px}
+.group-chip{display:inline-block;background:#00000059;border:1px solid #e8c47680;
+  color:#e8c476;border-radius:999px;padding:1px 9px;font-size:10px;
+  letter-spacing:1px;font-weight:700;white-space:nowrap}
+.group-chip.full{background:linear-gradient(145deg,#f0d48a,#c9a24b);color:#062a18}
+.group-cards{display:flex;align-items:center;gap:3px;flex-wrap:wrap;max-width:100%}
+.group.selected{outline:none}
+.group.selected .group-cards{outline:2px solid var(--gold);border-radius:10px}
+.mini{background:linear-gradient(160deg,#fffdf5,#f3ecd9);border-radius:6px;
+  box-shadow:2px 3px 6px #00000073;padding:6px 4px}
+.pile .mini{border:2px solid #e8c476;background:linear-gradient(145deg,#14532d,#0b3d24);
+  color:#ffd970;box-shadow:3px 3px 0 #083018,6px 6px 0 #05240f}
+.rack{background:#041f16cc;border:1px solid #ffffff1a;box-shadow:0 -8px 24px #0006}
+.face{background:linear-gradient(160deg,#fffdf5,#f3ecd9);border-radius:9px;
+  box-shadow:2px 3px 7px #00000073}
+.face.wild{background:linear-gradient(160deg,#ffeec0,#f3d98b)}
+.face.selected{transform:translateY(-10px);background:linear-gradient(160deg,#fff3cf,#ffdf91);
+  box-shadow:0 0 0 2px #ffd970,0 9px 17px #0009,0 0 15px #ffd970cc}
+.face.dim{opacity:.55;filter:saturate(.65)}
+.face.playable{animation:playable-pulse 1.6s ease-in-out infinite}
+@keyframes playable-pulse{
+  0%,100%{box-shadow:2px 3px 7px #00000073}
+  50%{box-shadow:0 0 0 2px #ffd970e6,0 0 13px #ffd970b3}}
+@media(prefers-reduced-motion:reduce){
+  .face.playable{animation:none;box-shadow:0 0 0 2px #ffd97099,2px 3px 7px #00000073}
+  .face{transition:none}}
+@media(max-width:760px){
+  .avatar{width:34px;height:34px;font-size:15px}
+  .player-name{font-size:11px}
+  .player-status{font-size:10px}
+  .players{gap:4px}
+  .group-chip{font-size:9px;padding:1px 7px}}
+@media(orientation:landscape) and (max-height:530px){
+  .player{flex-direction:row;justify-content:center;gap:5px;padding:2px 4px}
+  .avatar{width:22px;height:22px;font-size:11px;border-width:1px}
+  .count-badge{right:-6px;top:-5px;font-size:8px;padding:1px 4px}
+  .player-status{display:none}
+  .player.active .player-status{display:inline}
+  .group{gap:2px}
+  .group-chip{font-size:8px;padding:0 6px}}
+
+.group.stack .group-cards{margin-top:7px}

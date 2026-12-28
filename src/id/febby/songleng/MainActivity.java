@@ -1,5 +1,7 @@
 package id.febby.songleng;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -14,6 +16,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.os.Handler;
+import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -21,6 +24,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
@@ -233,8 +237,15 @@ public class MainActivity extends Activity {
     }
 
     private void button(LinearLayout bar, String title, boolean primary, float weight, Runnable action) {
-        TextView t = label(title, primary ? 16 : 14, primary ? INK : IVORY);
-        t.setBackground(box(primary ? GOLD : INK, primary ? GOLD : 0xff42856d, 12));
+        TextView t = label(title, primary ? 16 : 14, primary ? INK : GOLD);
+        if (primary) {
+            GradientDrawable gold = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{0xfff6dc9a, 0xffe0b45c});
+            gold.setCornerRadius(dp(12));
+            gold.setStroke(dp(1), GOLD);
+            t.setBackground(gold);
+            t.setElevation(dp(4));
+        } else t.setBackground(box(0x26000000, 0x99e8c476, 12));
         if (action == null) t.setAlpha(.5f);
         else t.setOnClickListener(v -> action.run());
         cell(bar, t, weight);
@@ -520,6 +531,37 @@ public class MainActivity extends Activity {
             .setPositiveButton("Keluar", (d, i) -> exitRoom()).show();
     }
 
+    // Paket 1 avatar: gold initial circle, red card-count badge, gold
+    // ring on the player whose turn it is.
+    private FrameLayout avatar(int p, boolean active) {
+        int size = dp(compact ? 34 : 44);
+        FrameLayout wrap = new FrameLayout(this);
+        String name = game.name(p).trim();
+        TextView circle = label(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(),
+                compact ? 15 : 19, 0xff062a18);
+        circle.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        GradientDrawable disc = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xfff0d48a, 0xffc9a24b});
+        disc.setShape(GradientDrawable.OVAL);
+        disc.setStroke(dp(active ? 3 : 2), active ? 0xffffd970 : 0x66ffffff);
+        circle.setBackground(disc);
+        circle.setElevation(dp(active ? 8 : 3));
+        wrap.addView(circle, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        TextView badge = label(String.valueOf(game.hands.get(p).size()), 10, 0xffffffff);
+        GradientDrawable pill = new GradientDrawable();
+        pill.setShape(GradientDrawable.OVAL);
+        pill.setColor(0xff7f1d1d);
+        pill.setStroke(dp(1), 0xfff5e6c4);
+        badge.setBackground(pill);
+        badge.setPadding(dp(4), 0, dp(4), 0);
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(AUTO, AUTO,
+                Gravity.TOP | Gravity.END);
+        wrap.addView(badge, at);
+        wrap.setContentDescription(game.name(p) + ", " + game.hands.get(p).size() + " kartu"
+                + (active ? ", sedang giliran" : ""));
+        return wrap;
+    }
+
     private void render() {
         timer.removeCallbacks(bot);
         motion.beforeRender(root, tableView, game, game == null ? 0 : game.hands.get(me()).size());
@@ -546,15 +588,23 @@ public class MainActivity extends Activity {
         }
         boolean mine = game.turn == me() && (room == null || (!room.sending && !room.offline));
         options = mine ? game.moves() : Collections.emptyList();
-        LinearLayout opponents = row(compact ? 44 : 70);
+        LinearLayout opponents = row(compact ? 76 : 96);
         for (int p = 0; p < PLAYERS; p++) {
             if (p == me()) continue;
             LinearLayout player = column();
             boolean active = p == game.turn;
-            player.setBackground(box(active ? FELT : INK, active ? GOLD : 0xff36705c, 12));
-            player.addView(playerLabel(p, compact || landscape ? 12 : 14), FILL, AUTO);
-            TextView status = label(active ? "Memilih…" : game.last[p].isEmpty() ? "Siap" : game.last[p],
-                    12, active ? GOLD : MINT);
+            player.setBackground(box(0x2e000000, active ? 0x88ffd970 : 0x1fffffff, 12));
+            FrameLayout face = avatar(p, active);
+            LinearLayout.LayoutParams faceAt = new LinearLayout.LayoutParams(
+                    dp(compact ? 46 : 58), dp(compact ? 40 : 50));
+            faceAt.gravity = Gravity.CENTER_HORIZONTAL;
+            player.addView(face, faceAt);
+            TextView who = label(game.name(p), compact || landscape ? 12 : 13, IVORY);
+            who.setSingleLine();
+            who.setEllipsize(TextUtils.TruncateAt.END);
+            player.addView(who, FILL, AUTO);
+            TextView status = label(active ? "giliran" : game.last[p].isEmpty() ? "Siap" : game.last[p],
+                    11, active ? 0xffffd970 : MINT);
             if (!active && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
                 cardStrip(status);
             player.addView(status);
@@ -571,7 +621,9 @@ public class MainActivity extends Activity {
         String heading = progress + (focus < 0 ? "   •   MEJA"
                 : selected.isEmpty() && target < 0 ? "   •   SAMBUNGANMU #" + (focus + 1)
                 : "   •   TUJUAN #" + (focus + 1));
-        screen.addView(label(heading, 12, MINT), FILL, dp(compact ? 18 : 28));
+        TextView headingView = label(heading, 11, 0xffe8c476);
+        headingView.setBackground(box(0x26000000, 0xffc9a24b, 999));
+        screen.addView(headingView, FILL, dp(compact ? 20 : 28));
         showTable(mine, focus, previousScroll);
         nextPanel();
         String message;
@@ -601,8 +653,12 @@ public class MainActivity extends Activity {
         LinearLayout actions = row(compact ? 46 : landscape ? 50 : 60);
         button(actions, "Petunjuk", false, 1, options.isEmpty() ? null : () -> suggest(hint(options)));
         boolean pass = mine && options.isEmpty();
-        button(actions, pass ? "Lewat" : choice != null && choice.target >= 0 ? "Sambung" : "Turunkan",
-                true, 1.6f, !pass && choice == null ? null : () -> confirmMove(choice));
+        String verb = choice != null && choice.target >= 0 ? "Sambung" : "Turunkan";
+        String step = pass ? "Lewat" : choice == null ? verb
+                : choice.cards.size() >= HAND_SIZE ? verb + " semua 20 kartu"
+                : verb + " " + cardsLabel(choice.cards);
+        button(actions, step, true, 1.6f,
+                !pass && choice == null ? null : () -> confirmMove(choice));
         if (!mine && room == null) timer.postDelayed(bot, 650);
     }
 
@@ -648,6 +704,27 @@ public class MainActivity extends Activity {
         render();
     }
 
+    private String cardsLabel(List<Integer> cards) {
+        StringBuilder s = new StringBuilder();
+        for (int card : cards) {
+            if (s.length() > 0) s.append(' ');
+            s.append(face(card));
+        }
+        return s.toString();
+    }
+
+    // Chip above a table group, same words as the web client.
+    private String groupChip(Game.Group group, boolean stack) {
+        if (stack) {
+            String[] faces = group.label().split("\\s+");
+            return "★ PENUH ×" + faces.length + " · "
+                    + faces[0] + "–" + faces[faces.length - 1];
+        }
+        int first = group.faces.get(0);
+        return group.run ? "SERI " + SUITS.charAt(first / 13)
+                : "POK " + RANKS[first % 13];
+    }
+
     private void cardStrip(TextView text) {
         text.setTextColor(INK);
         text.setBackground(box(IVORY, INK, 9));
@@ -656,10 +733,13 @@ public class MainActivity extends Activity {
 
     private void showTable(boolean mine, int focus, int previousScroll) {
         ScrollView scroll = new ScrollView(this);
-        GradientDrawable felt = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff031c19, 0xff0b4236, 0xff105341, 0xff083b31});
-        felt.setCornerRadius(dp(15));
-        felt.setStroke(dp(2), 0xff528970);
+        GradientDrawable felt = new GradientDrawable();
+        felt.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        felt.setGradientCenter(.5f, .38f);
+        felt.setGradientRadius(dp(520));
+        felt.setColors(new int[]{0xff17603a, 0xff0e4a2c, 0xff08331f});
+        felt.setCornerRadius(dp(18));
+        felt.setStroke(dp(1), 0x559cc598);
         scroll.setBackground(felt);
         scroll.setPadding(dp(4), dp(4), dp(4), dp(4));
         scroll.setFillViewport(true);
@@ -704,11 +784,21 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams circle = new LinearLayout.LayoutParams(dp(34), dp(34));
             circle.setMargins(dp(3), 0, dp(6), 0);
             line.addView(number, circle);
+            LinearLayout stackColumn = column();
+            TextView chip = label(groupChip(group, stack), 10,
+                    stack ? 0xff062a18 : 0xffe8c476);
+            chip.setBackground(box(stack ? 0xffc9a24b : 0x59000000, 0x80e8c476, 999));
+            chip.setPadding(dp(8), dp(1), dp(8), dp(1));
+            LinearLayout.LayoutParams chipAt = new LinearLayout.LayoutParams(AUTO, AUTO);
+            chipAt.gravity = Gravity.START;
+            chipAt.setMargins(0, dp(3), 0, dp(3));
+            stackColumn.addView(chip, chipAt);
             TextView sequence = label(shown, shown.length() > 30 ? 13 : 17, INK);
             sequence.setPadding(dp(6), dp(6), dp(6), dp(6));
             sequence.setMinHeight(dp(46));
-            sequence.setBackground(box(i == focus ? GOLD : IVORY, INK, 10));
-            line.addView(sequence, new LinearLayout.LayoutParams(0, AUTO, 1));
+            sequence.setBackground(box(i == focus ? GOLD : IVORY, stack ? GOLD : INK, 10));
+            stackColumn.addView(sequence, new LinearLayout.LayoutParams(FILL, AUTO));
+            line.addView(stackColumn, new LinearLayout.LayoutParams(0, AUTO, 1));
             if (stack) line.setOnClickListener(v -> {
                 if (!peekedStacks.remove(stackKey)) peekedStacks.add(stackKey);
                 if (target == index) target = -1;
@@ -724,7 +814,7 @@ public class MainActivity extends Activity {
         if (focus < 0) scroll.post(() -> scroll.scrollTo(0, previousScroll));
     }
 
-    private TextView handCard(int c, boolean chosen) {
+    private TextView handCard(int c, boolean chosen, boolean playable, boolean mine) {
         String caption = c == JOKER ? "★" : c == WILD_ACE ? "A♠\n★"
                 : RANKS[c % 13] + "\n" + SUITS.charAt(c / 13);
         TextView card = label(caption, compact ? 18 : 21, c < JOKER && c / 13 % 2 == 1 ? RED : INK);
@@ -745,7 +835,21 @@ public class MainActivity extends Activity {
         layers.setLayerInset(1, 0, 0, 0, dp(2));
         card.setBackground(layers);
         card.setElevation(dp(chosen ? 7 : 2));
-        card.setContentDescription((c == JOKER ? "Joker" : face(c)) + (chosen ? " dipilih" : ""));
+        if (mine && !options.isEmpty() && !chosen && !playable) card.setAlpha(.55f);
+        if (mine && playable && !chosen
+                && Settings.Global.getFloat(getContentResolver(),
+                        Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0) {
+            // Gentle pulse on cards the move generator says can play.
+            for (String axis : new String[]{"scaleX", "scaleY"}) {
+                ObjectAnimator pulse = ObjectAnimator.ofFloat(card, axis, 1f, 1.045f);
+                pulse.setDuration(800);
+                pulse.setRepeatMode(ValueAnimator.REVERSE);
+                pulse.setRepeatCount(ValueAnimator.INFINITE);
+                pulse.start();
+            }
+        }
+        card.setContentDescription((c == JOKER ? "Joker" : face(c))
+                + (chosen ? " dipilih" : playable ? " bisa dimainkan" : ""));
         return card;
     }
 
@@ -762,9 +866,12 @@ public class MainActivity extends Activity {
             LinearLayout bar = row(compact ? 66 : landscape ? 74 : 84);
             bar.setClipChildren(false);
             bar.setWeightSum(columns);
+            java.util.Set<Integer> playableValues = new HashSet<>();
+            for (Move move : options) playableValues.addAll(move.cards);
             for (int j = start; j < Math.min(cards.size(), start + columns); j++) {
                 int index = order.get(j);
-                TextView card = handCard(cards.get(index), selected.contains(index));
+                TextView card = handCard(cards.get(index), selected.contains(index),
+                        playableValues.contains(cards.get(index)), mine);
                 if (mine) card.setOnClickListener(v -> {
                     if (!selected.remove((Integer) index)) selected.add(index);
                     if (selected.isEmpty() || selected.size() >= 3) target = -1;
