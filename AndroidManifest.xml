@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="id.febby.songleng" android:versionCode="1" android:versionName="1.0">
+    package="id.febby.songleng" android:versionCode="13" android:versionName="1.10-uji3">
+    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36"/>
-    <application android:label="SONG LENG" android:icon="@drawable/icon"
+    <application android:label="SONG LENG" android:icon="@drawable/icon" android:usesCleartextTraffic="false"
         android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -9,5 +10,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name=".RecapActivity" android:exported="false"/>
+        <provider android:name=".RecapProvider" android:authorities="id.febby.songleng.recap"
+            android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>

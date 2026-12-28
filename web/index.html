@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071e22">
+<title>SONG LENG • Meja kartu</title>
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="game.js"></script>
+<header><strong>♠ &nbsp; SONG LENG</strong><span id="status">MEJA PRIVAT</span><button id="leave" hidden>Keluar</button></header>
+<main>
+  <section id="home">
+    <div class="cover">
+      <div class="fan" aria-hidden="true">
+        <i>K<br>♣</i><i>A<br>♥</i><i>★<br>★</i><i>Q<br>♦</i><i>J<br>♠</i>
+      </div>
+      <h1>SONG LENG</h1>
+      <div class="tag">5 PEMAIN &nbsp; ◆ &nbsp; 2 DEK &nbsp; ◆ &nbsp; 20 KARTU</div>
+    </div>
+    <form id="setup" class="panel">
+      <!-- Implicit submit (Enter) chooses an action from the room number. -->
+      <button type="submit" hidden></button>
+      <h2>Pilih meja</h2>
+      <nav><button type="button" id="solo" aria-pressed="true">Lawan komputer</button><button type="button" id="online" aria-pressed="false">Main online</button><button type="button" id="watch" aria-pressed="false">Tonton</button></nav>
+      <label id="playerField">Nama pemain<input name="player" required maxlength="14" autocomplete="nickname" placeholder="Masukkan namamu"></label>
+      <label id="room" hidden>Nomor ruang<input name="code" inputmode="numeric" maxlength="8" placeholder="Kosongkan untuk nomor otomatis"></label>
+      <label id="roundField">Jumlah ronde <select name="rounds"></select></label>
+      <p id="info">Kamu akan bermain melawan empat pemain komputer.</p>
+      <p id="address" hidden></p>
+      <div class="actions"><button class="gold" id="begin" value="solo">Mulai bermain</button><button id="join" value="join" hidden>Gabung</button></div>
+    </form>
+    <details><summary>Cara bermain</summary>
+      <p>Buka dengan 3–5 kartu berurutan satu lambang. ★ dan A♠★ adalah joker. Setelah buka, kamu juga bisa membuat kelompok senilai atau mengetuk kelompok di meja untuk menyambung.</p>
+      <p>Sambung maksimal dua kartu seri (total lima) atau satu kartu senilai. Jika tidak ada langkah, pilih Lewat dan tunggu hasil ronde.</p>
+      <p>Kartu tersisa mengurangi poin: joker 50, A/J/Q/K 10, lainnya sesuai angka. Habiskan kartu dengan sambungan untuk LENG +50, kelompok baru untuk SONG +100, atau pada giliran pertama untuk SONG awal +150.</p>
+    </details>
+    <details><summary>Log hasil di perangkat ini</summary><div id="history"></div></details>
+  </section>
+  <section id="desk" hidden></section>
+  <p role="alert" id="notice" hidden></p>
+</main>
+<dialog id="picker"><h2>Pilih posisi joker</h2><div id="choices"></div><form method="dialog"><button>Batal</button></form></dialog>
+</html>
