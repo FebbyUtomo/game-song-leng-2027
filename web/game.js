@@ -2,6 +2,28 @@
 const $ = id => document.getElementById(id);
 let table, busy, timer, target = -1, selected = new Set(), byRank = false;
 let chatDraft = '', chatFocused = false, peeked = new Set();
+let currentTheme = 'nusantara', soundMuted = false, audioContext = null;
+let pendingMoveKind = '', pendingFlyCards = [], enteringGroups = new Set();
+let lastTurnCue = '', lastWinCue = '';
+// Theme + sound (BangBoss, 28 Dec 2026): four table themes, saved on
+// this device; Nusantara Emas is the Paket 1 look and the default.
+function themeCatalog() {
+  return [
+    {id:'nusantara', name:'Nusantara Emas'},
+    {id:'malam', name:'Malam Ungu'},
+    {id:'kasino', name:'Kasino Merah'},
+    {id:'samudra', name:'Samudra Biru'}];
+}
+function normalizeTheme(value) {
+  return themeCatalog().some(theme => theme.id === value) ? value : 'nusantara';
+}
+function soundKindForMove(move) {
+  if (!move) return '';
+  if (move.kind === 'pok' || (move.label
+      && new Set(move.label.split(/\s+/).map(f => f.replace(/[★☆]/g,'').slice(0,-1))).size === 1))
+    return 'pok';
+  return move.target >= 0 ? 'sambung' : 'turun';
+}
 function element(tag, text, cls) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -18,6 +40,71 @@ function storage(store, key, value) {
     if (value === undefined) return window[store].getItem(key);
     window[store].setItem(key, value);
   } catch { return null; }
+}
+function applyTheme(value, save = true) {
+  currentTheme = normalizeTheme(value);
+  document.documentElement.dataset.theme = currentTheme;
+  const select = $('themeSelect');
+  if (select) select.value = currentTheme;
+  if (save) storage('localStorage', 'songTheme', currentTheme);
+}
+function updateSoundToggle() {
+  const toggle = $('soundToggle');
+  if (!toggle) return;
+  toggle.textContent = soundMuted ? '🔇 Senyap' : '🔊 Suara';
+  toggle.setAttribute('aria-pressed', String(soundMuted));
+  toggle.title = soundMuted ? 'Nyalakan suara dan getar' : 'Matikan suara dan getar';
+}
+function setSoundMuted(value, save = true) {
+  soundMuted = !!value;
+  updateSoundToggle();
+  if (save) storage('localStorage', 'songMuted', soundMuted ? '1' : '0');
+}
+// Synthesized WebAudio cues, no external assets. The context is only
+// created/resumed from a player gesture, so nothing autoplays.
+function ensureAudio() {
+  if (soundMuted) return null;
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === 'suspended') audioContext.resume();
+    return audioContext;
+  } catch { return null; }
+}
+function tone(ctx, at, frequency, duration, gainValue, type = 'sine') {
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(frequency, at);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(gainValue, at + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(at);
+  osc.stop(at + duration + 0.03);
+}
+function playSound(kind) {
+  if (soundMuted || !kind) return;
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime + 0.01;
+  const notes = {
+    turun: [[392, 0], [523, .07]],
+    sambung: [[523, 0], [659, .07]],
+    pok: [[440, 0], [587, .07], [880, .14]],
+    giliran: [[784, 0], [988, .09]],
+    menang: [[523, 0], [659, .11], [784, .22], [1047, .34]]
+  }[kind] || [];
+  for (const [frequency, delay] of notes)
+    tone(ctx, now + delay, frequency, kind === 'menang' ? .24 : .13, .045,
+      kind === 'pok' || kind === 'menang' ? 'triangle' : 'sine');
+  if (kind === 'turun' || kind === 'sambung') tone(ctx, now, 150, .07, .018, 'triangle');
+}
+function vibrate(pattern) {
+  if (!soundMuted && navigator.vibrate) {
+    try { navigator.vibrate(pattern); } catch {}
+  }
+}
+function reducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 function notice(message) {
   $('notice').hidden = !message;
@@ -162,6 +249,51 @@ $('leave').onclick = () => {
   if (confirm(table.code ? 'Keluar bisa menutup ruang untuk semua pemain. Lanjutkan?' : 'Tinggalkan pertandingan ini?')) send('leave');
 };
 
+function tableEffects(previous, data, op) {
+  enteringGroups = new Set();
+  if (!data?.id || data.watching) return;
+  const sameMatch = previous?.id && previous.match === data.match;
+  if (sameMatch && Array.isArray(previous.groups) && Array.isArray(data.groups)) {
+    data.groups.forEach((group, i) => {
+      if (previous.groups[i] !== group) enteringGroups.add(i);
+    });
+    if (pendingMoveKind && op === 'play') playSound(pendingMoveKind);
+    else if (enteringGroups.size && op === 'poll')
+      playSound(data.groups.length > previous.groups.length ? 'turun' : 'sambung');
+  }
+  pendingMoveKind = '';
+  const turnKey = data.match + ':' + data.round + ':' + data.turn + ':' + data.revision;
+  if (data.moves && !data.over && lastTurnCue !== turnKey
+      && (!previous?.moves || previous.turn !== data.turn || previous.round !== data.round)) {
+    lastTurnCue = turnKey;
+    playSound('giliran');
+    vibrate(35);
+  }
+}
+function flyPlayedCards() {
+  if (!pendingFlyCards.length || reducedMotion()) { pendingFlyCards = []; return; }
+  const felt = document.querySelector('.felt');
+  if (!felt) { pendingFlyCards = []; return; }
+  const destination = felt.getBoundingClientRect();
+  pendingFlyCards.forEach((card, index) => {
+    const clone = element('div', card.text, 'fly-card ' + card.cls);
+    clone.style.left = card.left + 'px';
+    clone.style.top = card.top + 'px';
+    clone.style.width = card.width + 'px';
+    clone.style.height = card.height + 'px';
+    document.body.append(clone);
+    const dx = destination.left + destination.width / 2 - (card.left + card.width / 2)
+      + (index - (pendingFlyCards.length - 1) / 2) * 22;
+    const dy = destination.top + Math.min(90, destination.height / 2)
+      - (card.top + card.height / 2);
+    clone.animate([
+      {transform:'translate(0,0) rotate(0deg) scale(1)', opacity:1},
+      {transform:'translate(' + dx + 'px,' + dy + 'px) rotate(' + (index % 2 ? 7 : -7) + 'deg) scale(.55)', opacity:.15}
+    ], {duration:380, delay:index * 35, easing:'cubic-bezier(.2,.8,.25,1)', fill:'forwards'})
+      .finished.then(() => clone.remove()).catch(() => clone.remove());
+  });
+  pendingFlyCards = [];
+}
 async function send(op, extra = {}) {
   if (busy) {
     if (busy === 'poll' && op !== 'poll') {
@@ -185,11 +317,14 @@ async function send(op, extra = {}) {
       home();
       if (op !== 'leave') notice('Sesi berakhir. Silakan masuk kembali.');
     } else if (data.id) {
+      const previous = table;
       table = data;
       storage('sessionStorage', 'table', data.id);
       restoreSelection();
       $('picker').close();
+      tableEffects(previous, data, op);
       render();
+      flyPlayedCards();
       if (target >= 0) revealTarget();
     } else if (data.error && !table) {
       home();
@@ -384,7 +519,8 @@ function board(t) {
       if (t.watching || !t.moves || !t.opened) return;
       target = target === i ? -1 : i;
       update();
-    }, 'group' + (stack ? ' stack' : '') + (open ? ' peeked' : ''));
+    }, 'group' + (stack ? ' stack' : '') + (open ? ' peeked' : '')
+      + (enteringGroups.has(i) ? (stack ? ' stack-flip' : ' group-enter') : ''));
     row.append(element('span', groupLabel(group, t.runs ? t.runs[i] : inferRun(group), stack),
       'group-chip' + (stack ? ' full' : '')));
     const cards = element('span', null, 'group-cards');
@@ -708,6 +844,13 @@ function choose() {
   const choices = [...new Map(matches().map(m => [m.target + ':' + m.label,m])).values()];
   function submit(move) {
     $('picker').close();
+    pendingMoveKind = soundKindForMove(move);
+    pendingFlyCards = [...document.querySelectorAll('.face.selected')].map(node => {
+      const rect = node.getBoundingClientRect();
+      return {text:node.getAttribute('aria-label') || node.textContent.trim(),
+        cls:node.className.includes('red') ? 'red' : '',
+        left:rect.left, top:rect.top, width:rect.width, height:rect.height};
+    });
     send('play', {move:table.moves.indexOf(move)});
   }
   if (choices.length === 1) return submit(choices[0]);
@@ -1031,9 +1174,32 @@ async function shareResultImage(model) {
 
 function results() {
   const t = table;
-  const panel = element('div', null, 'panel center');
+  const panel = element('div', null, 'panel center result-panel');
   const title = t.finished ? 'Peringkat akhir' : 'Hasil ronde ' + t.round;
   panel.append(element('h2', title));
+  const iWon = t.names[t.seat] && t.result.startsWith(t.names[t.seat] + ' menang');
+  if (iWon) {
+    panel.append(element('div', '♛', 'winner-crown'));
+    if (!reducedMotion()) {
+      const confetti = element('div', null, 'confetti');
+      confetti.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 42; i++) {
+        const piece = element('i');
+        piece.style.left = ((i * 37) % 100) + '%';
+        piece.style.animationDelay = ((i * 53) % 900) + 'ms';
+        piece.style.animationDuration = (1900 + (i * 71) % 1300) + 'ms';
+        piece.style.transform = 'rotate(' + ((i * 47) % 360) + 'deg)';
+        confetti.append(piece);
+      }
+      panel.append(confetti);
+    }
+    const winKey = t.match + ':' + t.round + ':' + t.finished;
+    if (lastWinCue !== winKey) {
+      lastWinCue = winKey;
+      playSound('menang');
+      vibrate([45, 60, 90]);
+    }
+  }
   panel.append(element('p', 'Ronde ' + t.round + ' · ' + t.result));
   const points = t.details.map((detail,i) => t.names[i] + ': ' + detail);
   const details = pointDetails(t.round, points);
@@ -1174,6 +1340,16 @@ function renderWatch(t) {
   $('desk').replaceChildren(panel);
 }
 
+for (const theme of themeCatalog()) $('themeSelect').add(new Option(theme.name, theme.id));
+applyTheme(storage('localStorage', 'songTheme') || 'nusantara', false);
+$('themeSelect').onchange = event => applyTheme(event.target.value);
+setSoundMuted(storage('localStorage', 'songMuted') === '1', false);
+$('soundToggle').onclick = () => {
+  setSoundMuted(!soundMuted);
+  if (!soundMuted) playSound('giliran');
+};
+document.addEventListener('pointerdown', ensureAudio, {once:true});
+document.addEventListener('keydown', ensureAudio, {once:true});
 showHistory();
 const shared = parseShareParams(location.search);
 const saved = storage('sessionStorage','table');

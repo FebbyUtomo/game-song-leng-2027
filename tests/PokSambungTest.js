@@ -26,6 +26,10 @@ const faceOf = extract('faceOf');
 const isPrintedJoker = extract('isPrintedJoker');
 const jokerName = extract('jokerName');
 const formatDuration = extract('formatDuration');
+const themeCatalog = extract('themeCatalog');
+global.themeCatalog = themeCatalog;
+const normalizeTheme = extract('normalizeTheme');
+const soundKindForMove = extract('soundKindForMove');
 global.recapTable = recapTable;
 global.formatDuration = formatDuration;
 global.formatDateTimeID = extract('formatDateTimeID');
@@ -254,4 +258,19 @@ assert.strictEqual(jokerName(54), 'JOKER HITAM');
 // Label kelompok joker hitam tetap terbaca nilai wakilnya.
 assert.strictEqual(groupLabel('5♥  6♥  ☆8♥', true, null), 'SERI ♥');
 assert.strictEqual(groupLabel('7♠  7♥  JOKER☆', false, null), 'POK 7');
-console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, penurun pertama PvP, subset pok, gambar hasil, dan visual Paket 1, dan joker warna/hitam lulus.');
+// Tema meja + suara (BangBoss, 28 Des 2026 14:38 WIB): empat tema,
+// bawaan Nusantara Emas, nilai tersimpan tidak dikenal jatuh ke bawaan.
+assert.deepStrictEqual(themeCatalog().map(t => t.id),
+  ['nusantara', 'malam', 'kasino', 'samudra']);
+assert.deepStrictEqual(themeCatalog().map(t => t.name),
+  ['Nusantara Emas', 'Malam Ungu', 'Kasino Merah', 'Samudra Biru']);
+assert.strictEqual(normalizeTheme('kasino'), 'kasino');
+assert.strictEqual(normalizeTheme('samudra'), 'samudra');
+assert.strictEqual(normalizeTheme('tidak-ada'), 'nusantara');
+assert.strictEqual(normalizeTheme(null), 'nusantara');
+assert.strictEqual(soundKindForMove({kind:'pok', target:-1, label:'7♠  7♥  ★'}), 'pok');
+assert.strictEqual(soundKindForMove({kind:'sambung', target:5, label:'5♠  5♥  5♣  5♠'}), 'pok');
+assert.strictEqual(soundKindForMove({kind:'sambung', target:0, label:'5♥  6♥  7♥  8♥'}), 'sambung');
+assert.strictEqual(soundKindForMove({kind:'seri', target:-1, label:'5♥  6♥  7♥'}), 'turun');
+assert.strictEqual(soundKindForMove(null), '');
+console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, penurun pertama PvP, subset pok, gambar hasil, dan visual Paket 1, joker warna/hitam, tema meja, dan suara lulus.');

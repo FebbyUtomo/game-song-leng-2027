@@ -5,6 +5,12 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.Context;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -44,8 +50,29 @@ import java.security.SecureRandom;
 import static id.febby.songleng.Game.*;
 
 public class MainActivity extends Activity {
-    private static final int GOLD = 0xffffcf73, INK = 0xff082f2b, IVORY = 0xfffff8e8;
-    private static final int MINT = 0xffa2debf, FELT = 0xff135644, RED = 0xffbc3240;
+    private static final int INK = 0xff082f2b, IVORY = 0xfffff8e8, RED = 0xffbc3240;
+    // Table themes (BangBoss, 28 Dec 2026): Nusantara Emas default,
+    // Malam Ungu, Kasino Merah, Samudra Biru. GOLD/MINT/FELT follow the
+    // saved theme so every existing label follows it too.
+    private static final String[] THEME_NAMES = {
+            "Nusantara Emas", "Malam Ungu", "Kasino Merah", "Samudra Biru"};
+    private static final int[][] THEMES = {
+        // accent, accentLight, accentDeep, ring, mint, feltA, feltB, feltC, veil, avatarFg
+        {0xffffcf73, 0xfff6dc9a, 0xffc9a24b, 0xffffd970, 0xffa2debf,
+         0xff17603a, 0xff0e4a2c, 0xff08331f, 0x73082f2b, 0xff062a18},
+        {0xfff0d48a, 0xfff6dc9a, 0xffa855f7, 0xffe9d5ff, 0xffd8b4fe,
+         0xff4c1d95, 0xff2e1065, 0xff1e0a3d, 0x7317082a, 0xff210b38},
+        {0xfff6dc9a, 0xfffbe7ae, 0xffe0b45c, 0xfffde68a, 0xfffecaca,
+         0xff991b1b, 0xff7f1d1d, 0xff450a0a, 0x732a0606, 0xff450a0a},
+        {0xffbae6fd, 0xffe0f2fe, 0xff38bdf8, 0xff7dd3fc, 0xffa5f3fc,
+         0xff155e75, 0xff0e4a63, 0xff083344, 0x7304141c, 0xff082f3f}};
+    private int themeIndex;
+    private int GOLD = THEMES[0][0], MINT = THEMES[0][4], FELT = THEMES[0][6];
+    private boolean soundMuted;
+    private ToneGenerator tones;
+    private String lastTurnCue = "", lastWinCue = "";
+    private long lastOwnMoveAt;
+    private android.view.View pageView;
     private static final int FILL = -1, AUTO = -2;
     private final Handler timer = new Handler();
     private final ArrayList<Integer> selected = new ArrayList<>();
@@ -64,12 +91,18 @@ public class MainActivity extends Activity {
     private String soloFinishedMatch;
     private int lastExtension = -1;
     private final Runnable bot = () -> {
-        game.play(hint(game.moves()));
+        Move move = hint(game.moves());
+        playSound(moveSound(move));
+        game.play(move);
         render();
     };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        themeIndex = Math.max(0, Math.min(THEMES.length - 1,
+                getPreferences(MODE_PRIVATE).getInt("theme", 0)));
+        soundMuted = getPreferences(MODE_PRIVATE).getBoolean("muted", false);
+        applyThemeColors();
         room = (RoomSession) getLastNonConfigurationInstance();
         if (state != null) {
             game = (Game) state.getSerializable("game");
@@ -84,6 +117,7 @@ public class MainActivity extends Activity {
             target = state.getInt("target", -1);
         }
         ScrollView page = new ScrollView(this);
+        pageView = page;
         page.setFillViewport(true);
         page.setBackground(background());
         page.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -111,7 +145,7 @@ public class MainActivity extends Activity {
         Bitmap source = id == 0 ? null : BitmapFactory.decodeResource(getResources(), id);
         if (source == null) {
             return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{INK, FELT, 0xff062520});
+                    new int[]{themeColor(7), FELT, themeColor(7)});
         }
         int width = getResources().getDisplayMetrics().widthPixels;
         int height = getResources().getDisplayMetrics().heightPixels;
@@ -125,7 +159,7 @@ public class MainActivity extends Activity {
         BitmapDrawable image = new BitmapDrawable(getResources(), cropped);
         image.setGravity(Gravity.FILL);
         // Dark green veil keeps cards and text readable over the room photo.
-        return new LayerDrawable(new Drawable[]{image, new ColorDrawable(0x73082f2b)});
+        return new LayerDrawable(new Drawable[]{image, new ColorDrawable(themeColor(8))});
     }
 
     private void fitTable(ScrollView page) {
@@ -160,6 +194,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (tones != null) { tones.release(); tones = null; }
         if (room != null && !isChangingConfigurations()) room.close();
         super.onDestroy();
     }
@@ -187,6 +222,92 @@ public class MainActivity extends Activity {
 
     private int dp(int n) {
         return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+
+    private int themeColor(int slot) { return THEMES[themeIndex][slot]; }
+
+    private void applyThemeColors() {
+        GOLD = themeColor(0);
+        MINT = themeColor(4);
+        FELT = themeColor(6);
+    }
+
+    private boolean motionEnabled() {
+        return Settings.Global.getFloat(getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0;
+    }
+
+    // Synthesized cues, no external assets; mute is saved on device.
+    private void playSound(String kind) {
+        if (soundMuted || kind == null || kind.isEmpty()) return;
+        try {
+            if (tones == null)
+                tones = new ToneGenerator(AudioManager.STREAM_MUSIC, 32);
+            int[] notes;
+            switch (kind) {
+                case "pok": notes = new int[]{ToneGenerator.TONE_DTMF_5,
+                        ToneGenerator.TONE_DTMF_8, ToneGenerator.TONE_DTMF_0}; break;
+                case "menang": notes = new int[]{ToneGenerator.TONE_DTMF_1,
+                        ToneGenerator.TONE_DTMF_5, ToneGenerator.TONE_DTMF_8,
+                        ToneGenerator.TONE_DTMF_0}; break;
+                case "giliran": notes = new int[]{ToneGenerator.TONE_DTMF_8,
+                        ToneGenerator.TONE_DTMF_0}; break;
+                case "sambung": notes = new int[]{ToneGenerator.TONE_DTMF_5,
+                        ToneGenerator.TONE_DTMF_8}; break;
+                default: notes = new int[]{ToneGenerator.TONE_DTMF_4,
+                        ToneGenerator.TONE_DTMF_5}; break;
+            }
+            for (int i = 0; i < notes.length; i++) {
+                int note = notes[i];
+                timer.postDelayed(() -> {
+                    if (!soundMuted && tones != null) tones.startTone(note, 110);
+                }, i * 95L);
+            }
+        } catch (RuntimeException ignored) {
+            // A device without a tone generator still plays silently.
+        }
+    }
+
+    private void vibrate(long... pattern) {
+        if (soundMuted) return;
+        Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator == null || !vibrator.hasVibrator()) return;
+        if (Build.VERSION.SDK_INT >= 26)
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
+        else vibrator.vibrate(pattern, -1);
+    }
+
+    private String moveSound(Move move) {
+        if (move == null) return "";
+        if (move.target >= 0)
+            return game.table.get(move.target).run ? "sambung" : "pok";
+        return move.group.run ? "turun" : "pok";
+    }
+
+    private void settings() {
+        String[] items = new String[THEME_NAMES.length + 1];
+        for (int i = 0; i < THEME_NAMES.length; i++)
+            items[i] = (i == themeIndex ? "● " : "○ ") + "Tema " + THEME_NAMES[i];
+        items[THEME_NAMES.length] = soundMuted
+                ? "🔇 Suara senyap — ketuk untuk menyalakan"
+                : "🔊 Suara nyala — ketuk untuk mematikan";
+        new AlertDialog.Builder(this).setTitle("Tema & suara")
+                .setItems(items, (dialog, which) -> {
+                    if (which < THEME_NAMES.length) {
+                        themeIndex = which;
+                        applyThemeColors();
+                        getPreferences(MODE_PRIVATE).edit()
+                                .putInt("theme", themeIndex).apply();
+                        if (pageView != null) pageView.setBackground(background());
+                    } else {
+                        soundMuted = !soundMuted;
+                        getPreferences(MODE_PRIVATE).edit()
+                                .putBoolean("muted", soundMuted).apply();
+                        if (!soundMuted) playSound("giliran");
+                    }
+                    render();
+                })
+                .setNegativeButton("Tutup", null).show();
     }
 
     private LinearLayout column() {
@@ -240,12 +361,12 @@ public class MainActivity extends Activity {
         TextView t = label(title, primary ? 16 : 14, primary ? INK : GOLD);
         if (primary) {
             GradientDrawable gold = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xfff6dc9a, 0xffe0b45c});
+                    new int[]{themeColor(1), themeColor(2)});
             gold.setCornerRadius(dp(12));
             gold.setStroke(dp(1), GOLD);
             t.setBackground(gold);
             t.setElevation(dp(4));
-        } else t.setBackground(box(0x26000000, 0x99e8c476, 12));
+        } else t.setBackground(box(0x26000000, themeColor(2), 12));
         if (action == null) t.setAlpha(.5f);
         else t.setOnClickListener(v -> action.run());
         cell(bar, t, weight);
@@ -354,6 +475,9 @@ public class MainActivity extends Activity {
         LinearLayout shortcuts = row(56);
         button(shortcuts, "Cara bermain", false, 1, this::rules);
         button(shortcuts, "Log hasil", false, 1, () -> ResultLog.show(this));
+        LinearLayout prefs = row(52);
+        button(prefs, "Tema: " + THEME_NAMES[themeIndex], false, 1.4f, this::settings);
+        button(prefs, soundMuted ? "🔇 Senyap" : "🔊 Suara", false, 1, this::settings);
     }
 
     private EditText field(LinearLayout form, String hint, String value, int length) {
@@ -446,6 +570,15 @@ public class MainActivity extends Activity {
             return;
         }
         Game next = room.state == null ? null : room.state.game;
+        if (next != null && game != null && next != game
+                && game.matchId.equals(next.matchId)
+                && System.currentTimeMillis() - lastOwnMoveAt > 2500) {
+            StringBuilder before = new StringBuilder(), after = new StringBuilder();
+            for (Game.Group group : game.table) before.append(group.label()).append('|');
+            for (Game.Group group : next.table) after.append(group.label()).append('|');
+            if (!before.toString().equals(after.toString()))
+                playSound(next.table.size() > game.table.size() ? "turun" : "sambung");
+        }
         if (next != game) {
             clear();
             if (game == null || next == null || !game.matchId.equals(next.matchId)) lastExtension = -1;
@@ -538,12 +671,12 @@ public class MainActivity extends Activity {
         FrameLayout wrap = new FrameLayout(this);
         String name = game.name(p).trim();
         TextView circle = label(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(),
-                compact ? 15 : 19, 0xff062a18);
+                compact ? 15 : 19, themeColor(9));
         circle.setTypeface(Typeface.SERIF, Typeface.BOLD);
         GradientDrawable disc = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xfff0d48a, 0xffc9a24b});
+                new int[]{themeColor(1), themeColor(2)});
         disc.setShape(GradientDrawable.OVAL);
-        disc.setStroke(dp(active ? 3 : 2), active ? 0xffffd970 : 0x66ffffff);
+        disc.setStroke(dp(active ? 3 : 2), active ? themeColor(3) : 0x66ffffff);
         circle.setBackground(disc);
         circle.setElevation(dp(active ? 8 : 3));
         wrap.addView(circle, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
@@ -557,6 +690,15 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(AUTO, AUTO,
                 Gravity.TOP | Gravity.END);
         wrap.addView(badge, at);
+        if (active && motionEnabled()) {
+            for (String axis : new String[]{"scaleX", "scaleY"}) {
+                ObjectAnimator pulse = ObjectAnimator.ofFloat(circle, axis, 1f, 1.08f);
+                pulse.setDuration(800);
+                pulse.setRepeatMode(ValueAnimator.REVERSE);
+                pulse.setRepeatCount(ValueAnimator.INFINITE);
+                pulse.start();
+            }
+        }
         wrap.setContentDescription(game.name(p) + ", " + game.hands.get(p).size() + " kartu"
                 + (active ? ", sedang giliran" : ""));
         return wrap;
@@ -580,6 +722,7 @@ public class MainActivity extends Activity {
         TextView logo = label("SONG LENG", compact || landscape ? 16 : 19, GOLD);
         logo.setTypeface(Typeface.SERIF, Typeface.BOLD);
         cell(top, logo, 2);
+        button(top, "Tema", false, .8f, this::settings);
         button(top, "Aturan", false, 1, this::rules);
         button(top, "Menu", false, 1, this::menu);
         if (game.over) {
@@ -588,12 +731,18 @@ public class MainActivity extends Activity {
         }
         boolean mine = game.turn == me() && (room == null || (!room.sending && !room.offline));
         options = mine ? game.moves() : Collections.emptyList();
+        String turnKey = game.matchId + ":" + game.round + ":" + game.turn;
+        if (mine && !lastTurnCue.equals(turnKey)) {
+            boolean firstCue = lastTurnCue.isEmpty();
+            lastTurnCue = turnKey;
+            if (!firstCue) { playSound("giliran"); vibrate(35); }
+        }
         LinearLayout opponents = row(compact ? 76 : 96);
         for (int p = 0; p < PLAYERS; p++) {
             if (p == me()) continue;
             LinearLayout player = column();
             boolean active = p == game.turn;
-            player.setBackground(box(0x2e000000, active ? 0x88ffd970 : 0x1fffffff, 12));
+            player.setBackground(box(0x2e000000, active ? themeColor(3) : 0x1fffffff, 12));
             FrameLayout face = avatar(p, active);
             LinearLayout.LayoutParams faceAt = new LinearLayout.LayoutParams(
                     dp(compact ? 46 : 58), dp(compact ? 40 : 50));
@@ -604,7 +753,7 @@ public class MainActivity extends Activity {
             who.setEllipsize(TextUtils.TruncateAt.END);
             player.addView(who, FILL, AUTO);
             TextView status = label(active ? "giliran" : game.last[p].isEmpty() ? "Siap" : game.last[p],
-                    11, active ? 0xffffd970 : MINT);
+                    11, active ? themeColor(3) : MINT);
             if (!active && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
                 cardStrip(status);
             player.addView(status);
@@ -621,8 +770,8 @@ public class MainActivity extends Activity {
         String heading = progress + (focus < 0 ? "   •   MEJA"
                 : selected.isEmpty() && target < 0 ? "   •   SAMBUNGANMU #" + (focus + 1)
                 : "   •   TUJUAN #" + (focus + 1));
-        TextView headingView = label(heading, 11, 0xffe8c476);
-        headingView.setBackground(box(0x26000000, 0xffc9a24b, 999));
+        TextView headingView = label(heading, 11, themeColor(0));
+        headingView.setBackground(box(0x26000000, themeColor(2), 999));
         screen.addView(headingView, FILL, dp(compact ? 20 : 28));
         showTable(mine, focus, previousScroll);
         nextPanel();
@@ -690,6 +839,8 @@ public class MainActivity extends Activity {
     }
 
     private void play(Move choice) {
+        playSound(moveSound(choice));
+        lastOwnMoveAt = System.currentTimeMillis();
         if (room != null) {
             int move = options.indexOf(choice);
             if (choice != null && move < 0) return;
@@ -737,9 +888,9 @@ public class MainActivity extends Activity {
         felt.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         felt.setGradientCenter(.5f, .38f);
         felt.setGradientRadius(dp(520));
-        felt.setColors(new int[]{0xff17603a, 0xff0e4a2c, 0xff08331f});
+        felt.setColors(new int[]{themeColor(5), themeColor(6), themeColor(7)});
         felt.setCornerRadius(dp(18));
-        felt.setStroke(dp(1), 0x559cc598);
+        felt.setStroke(dp(1), themeColor(2));
         scroll.setBackground(felt);
         scroll.setPadding(dp(4), dp(4), dp(4), dp(4));
         scroll.setFillViewport(true);
@@ -792,8 +943,8 @@ public class MainActivity extends Activity {
             line.addView(number, circle);
             LinearLayout stackColumn = column();
             TextView chip = label(groupChip(group, stack), 10,
-                    stack ? 0xff062a18 : 0xffe8c476);
-            chip.setBackground(box(stack ? 0xffc9a24b : 0x59000000, 0x80e8c476, 999));
+                    stack ? themeColor(9) : themeColor(0));
+            chip.setBackground(box(stack ? themeColor(2) : 0x59000000, themeColor(2), 999));
             chip.setPadding(dp(8), dp(1), dp(8), dp(1));
             LinearLayout.LayoutParams chipAt = new LinearLayout.LayoutParams(AUTO, AUTO);
             chipAt.gravity = Gravity.START;
@@ -815,6 +966,10 @@ public class MainActivity extends Activity {
                 render();
             });
             rows.addView(line, FILL, AUTO);
+            if (stack && !peeked && motionEnabled()) {
+                line.setRotationY(88f);
+                line.animate().rotationY(0).setDuration(480).start();
+            }
             if (focus == i) scroll.post(() -> scroll.scrollTo(0, line.getTop()));
         }
         if (focus < 0) scroll.post(() -> scroll.scrollTo(0, previousScroll));
@@ -858,9 +1013,7 @@ public class MainActivity extends Activity {
         card.setBackground(layers);
         card.setElevation(dp(chosen ? 7 : 2));
         if (mine && !options.isEmpty() && !chosen && !playable) card.setAlpha(.55f);
-        if (mine && playable && !chosen
-                && Settings.Global.getFloat(getContentResolver(),
-                        Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0) {
+        if (mine && playable && !chosen && motionEnabled()) {
             // Gentle pulse on cards the move generator says can play.
             for (String axis : new String[]{"scaleX", "scaleY"}) {
                 ObjectAnimator pulse = ObjectAnimator.ofFloat(card, axis, 1f, 1.045f);
@@ -977,7 +1130,7 @@ public class MainActivity extends Activity {
     private TextView recapCell(String text, int widthDp, boolean bold) {
         TextView cell = label(text, 14, bold ? GOLD : IVORY);
         cell.setPadding(dp(8), dp(6), dp(8), dp(6));
-        cell.setBackground(box(0xff061d20, 0xff2c5a50, 4));
+        cell.setBackground(box(0x59000000, themeColor(2), 4));
         cell.setLayoutParams(new LinearLayout.LayoutParams(dp(widthDp), AUTO));
         return cell;
     }
@@ -1027,6 +1180,40 @@ public class MainActivity extends Activity {
         RoomApi.State table = room == null ? null : room.state;
         boolean finalRound = table != null && table.rounds > 1 && table.finished();
         ResultImage imageModel = resultImageModel();
+        boolean iWon = game.result().startsWith(game.name(me()) + " menang");
+        if (iWon) {
+            TextView crown = label("♛", 54, themeColor(3));
+            screen.addView(crown, FILL, AUTO);
+            if (motionEnabled()) {
+                crown.setScaleX(.4f);
+                crown.setScaleY(.4f);
+                crown.setRotation(-10f);
+                crown.animate().scaleX(1).scaleY(1).rotation(0).setDuration(550).start();
+                FrameLayout confetti = new FrameLayout(this);
+                java.util.Random random = new java.util.Random(28);
+                int[] confettiColors = {themeColor(0), themeColor(2), themeColor(3), MINT};
+                for (int i = 0; i < 42; i++) {
+                    TextView piece = label("", 8, IVORY);
+                    piece.setBackground(box(confettiColors[i % confettiColors.length],
+                            confettiColors[i % confettiColors.length], 2));
+                    FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(dp(8), dp(13));
+                    at.leftMargin = dp(random.nextInt(340));
+                    at.topMargin = -dp(16);
+                    confetti.addView(piece, at);
+                    piece.animate().translationY(dp(560)).rotation(680)
+                            .setStartDelay(random.nextInt(900))
+                            .setDuration(1900 + random.nextInt(1300)).start();
+                }
+                screen.addView(confetti, FILL, dp(1));
+            }
+            String winKey = game.matchId + ":" + game.round + ":"
+                    + (table != null && table.finished());
+            if (!lastWinCue.equals(winKey)) {
+                lastWinCue = winKey;
+                playSound("menang");
+                vibrate(45, 60, 90);
+            }
+        }
         LinearLayout images = row(55);
         button(images, "Simpan gambar", false, 1, () -> ResultLog.saveResultImage(this, imageModel));
         button(images, "Bagikan", true, 1, () -> ResultLog.shareResultImage(this, imageModel));

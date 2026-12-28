@@ -1,10 +1,14 @@
 # SONG LENG
 
-Permainan kartu Android berbahasa Indonesia untuk lima pemain online atau satu pemain melawan empat komputer. Android 6.0 (API 23) atau lebih baru. Izin internet hanya digunakan untuk mode online.
+Permainan kartu Android berbahasa Indonesia untuk lima pemain online atau satu pemain melawan empat komputer. Android 6.0 (API 23) atau lebih baru. Izin internet hanya digunakan untuk mode online, izin getar untuk tanda giliran dan menang (bisa dimatikan lewat tombol suara).
 
 ## Bermain
 
 Pilih **Main luring** dan isi nama. Nama keempat komputer sudah terisi dan boleh diganti. Kelima nama harus berbeda, disimpan di perangkat, dan terkunci selama permainan. Pilih **Main lagi** untuk menyesuaikannya sebelum pertandingan berikutnya.
+
+## Tema, animasi, dan suara
+
+Empat tema meja bisa dipilih di lobby maupun di meja dan tersimpan di perangkat: **Nusantara Emas** (hijau felt, emas, motif batik tipis; bawaan), **Malam Ungu**, **Kasino Merah**, dan **Samudra Biru**. Tema mengubah felt, aksen, chip kelompok, tombol, dan cincin avatar; kartu dan joker warna/hitam tetap terbaca. Kartu yang turun meluncur ke meja, tumpukan penuh ber-flip, avatar giliran berdenyut, dan menang ronde menampilkan mahkota plus confetti emas halus; animasi menghormati pengaturan kurangi gerak di web dan skala animator Android. Bunyi sintetis halus untuk turun, sambung, Pok, giliranmu, dan menang, plus getar pendek di HP saat giliran dan menang; tombol **Suara/Senyap** mematikan keduanya dan pilihannya tersimpan. Suara web baru aktif sesudah interaksi pertama pemain.
 
 ## Ruang online
 
