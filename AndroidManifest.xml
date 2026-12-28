@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="id.febby.songleng" android:versionCode="14" android:versionName="1.11-uji4">
+    package="id.febby.songleng" android:versionCode="15" android:versionName="1.12-uji5">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36"/>
     <application android:label="SONG LENG" android:icon="@drawable/icon" android:usesCleartextTraffic="false"
