@@ -452,6 +452,16 @@ function guidanceFor(state) {
   if (valid.length && extensions.length && targetGroup >= 0 && !extensions.includes(targetGroup))
     return 'Kelompok ' + (targetGroup+1) + ' tidak bisa disambung kartu ini. ' +
       'Sambung ke kelompok ' + extensions.map(i => i+1).join(' atau ') + ': ' + valid[0].label + '.';
+  if (valid.length > 1) {
+    // Lone joker: every legal run end and pok is a choice (BangBoss
+    // 28 Dec 2026 14:06 WIB) — name them all, never just the first.
+    const choices = [...new Map(valid.map(m => [m.target + ':' + m.label,
+      (m.target >= 0 ? 'Kelompok ' + (m.target + 1) + ' · '
+        : m.kind === 'pok' ? 'Pok baru · ' : 'Seri baru · ') + m.label])).values()];
+    if (choices.length > 1)
+      return choices.length + ' pilihan: ' + choices.join(' · ')
+        + '. Tekan Sambung untuk memilih.';
+  }
   if (valid.length && extensions.length === 1 && !fresh.length)
     return 'Sambung kelompok ' + (extensions[0]+1) + ': ' + valid[0].label;
   if (valid.length) return 'Siap: ' + valid[0].label;
@@ -541,6 +551,8 @@ function choose() {
     send('play', {move:table.moves.indexOf(move)});
   }
   if (choices.length === 1) return submit(choices[0]);
+  $('pickerTitle').textContent = choices.some(m => m.kind === 'pok')
+    ? 'Pilih sambungan: seri atau Pok' : 'Pilih posisi joker';
   $('choices').replaceChildren(...choices.map(m => button(
     (m.target >= 0 ? 'Sambung kelompok ' + (m.target+1) + ' · ' : 'Kelompok baru · ') + m.label, () => submit(m))));
   $('picker').showModal();

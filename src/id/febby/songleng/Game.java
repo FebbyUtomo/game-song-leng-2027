@@ -449,12 +449,17 @@ final class Game implements Serializable {
             // Example: 5♠ alone with a pok 5♠5♥5♣ on the table enters
             // the pok; it may only sambung the run together with its
             // sequence partner (4♠+5♠ below, or 5♠+6♠ above). A lone
-            // card with no matching pok may still extend a run, and a
-            // lone joker follows the same priority over matikan kartu.
+            // card with no matching pok may still extend a run.
+            // Correction 28 Dec 2026 14:06 WIB: a lone JOKER is exempt —
+            // "untuk 1 kartu joker, harusnya muncul semua pilihan seri,
+            // karna joker bisa masuk kemana saja". Every legal run end
+            // (including matikan kartu) and the pok stay on offer and
+            // the player picks; auto-pok is ordinary cards only.
             Set<Integer> pokCards = new HashSet<>();
             for (Move move : options) {
                 if (move.target >= 0 && !table.get(move.target).run
-                        && move.cards.size() == 1) pokCards.add(move.cards.get(0));
+                        && move.cards.size() == 1
+                        && move.cards.get(0) < JOKER) pokCards.add(move.cards.get(0));
             }
             if (!pokCards.isEmpty()) {
                 options.removeIf(move -> move.target >= 0 && table.get(move.target).run
@@ -520,6 +525,19 @@ final class Game implements Serializable {
         for (int card : cards) {
             if (Collections.frequency(cards, card) > 1) return "Kartu sama persis. Pilih satu " + face(card) + " saja.";
         }
+        // Lone joker (or any selection with several placements): name
+        // every legal destination, never just the first (14:06 WIB).
+        List<String> placements = new ArrayList<>();
+        for (Move move : options) {
+            if (!move.cards.equals(cards) || move.openingSong()) continue;
+            String label = move.target < 0
+                    ? (move.group.run ? "Seri baru " : "Pok baru ") + move.group.label()
+                    : "Kelompok " + (move.target + 1) + " · " + move.extended.label();
+            if (!placements.contains(label)) placements.add(label);
+        }
+        if (placements.size() > 1)
+            return placements.size() + " pilihan: " + String.join(" · ", placements)
+                    + ". Tekan Sambung/Turunkan untuk memilih.";
         Move closest = null;
         for (Move move : options) {
             if (move.group == null || move.openingSong() || !move.cards.containsAll(cards)) continue;

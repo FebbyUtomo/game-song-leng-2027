@@ -565,13 +565,13 @@ public class GameTest {
         Move lone = extension(noPok, Collections.singletonList(4));
         check(lone != null && lone.target == 0
                 && lone.extended.faces.equals(Arrays.asList(4, 5, 6, 7, 8, 9, 10)));
-        // Joker tunggal analog: ada Pok di meja -> auto Pok, pilihan
-        // matikan seri tidak ditawarkan; tanpa Pok, matikan tetap ada.
+        // Koreksi 14:06 WIB: joker tunggal BUKAN auto Pok. Ada Pok di
+        // meja pun semua pilihan seri (matikan) + Pok tetap ditawarkan.
         for (int joker : new int[]{JOKER, WILD_ACE}) {
             Game wild = onTable(true, Arrays.asList(4, 5, 6), joker, 40);
             wild.table.add(new Group(Arrays.asList(8, 21, 34), false, -1));
-            check(wild.moves().stream().noneMatch(m -> m.target == 0
-                    && m.cards.equals(Collections.singletonList(joker))));
+            check(wild.moves().stream().filter(m -> m.target == 0
+                    && m.cards.equals(Collections.singletonList(joker))).count() == 2);
             check(wild.moves().stream().anyMatch(m -> m.target == 1
                     && m.cards.equals(Collections.singletonList(joker))));
             Game wildNoPok = onTable(true, Arrays.asList(4, 5, 6), joker, 40);
@@ -877,6 +877,45 @@ public class GameTest {
                 && game.hands.get(0).size() == 14);
     }
 
+
+    // BangBoss 28 Dec 2026 14:06 WIB, meja sama seperti bug Pok 7:
+    // "untuk 1 kartu joker, harusnya muncul semua pilihan seri, karna
+    // joker bisa masuk kemana saja". Joker tunggal -> 9 pilihan seri:
+    // kelompok 1 ★4♥/★8♥, 2 ★10♥/★A♥, 3 ★6♥, 4 ★6♠/★J♠, 5 ★2♠/★7♠.
+    private static void jokerTunggalSemuaPilihan() {
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            Game game = deal(27, 40, 41, 4, 43, 6, 6, 32, 33, 46, 9, 10, 49, 38, 51, JOKER, WILD_ACE);
+            game.opened[0] = true;
+            game.table.add(new Group(Arrays.asList(17, 18, 19), true, -1));
+            game.table.add(new Group(Arrays.asList(23, 24, 25), true, -1));
+            game.table.add(new Group(Arrays.asList(13, 14, 15, 16, 17), true, -1));
+            Group g4 = new Group(Arrays.asList(6, 7, 8, 9), true, -1);
+            g4.jokers.put(6, JOKER);
+            game.table.add(g4);
+            Group g5 = new Group(Arrays.asList(2, 3, 4, 5), true, -1);
+            g5.jokers.put(4, JOKER);
+            game.table.add(g5);
+            List<String> labels = new ArrayList<>();
+            for (Move m : game.moves())
+                if (m.target >= 0 && m.cards.equals(Collections.singletonList(joker)))
+                    labels.add("Kelompok " + (m.target + 1) + " · " + m.extended.label());
+            check(labels.size() == 9);
+            String all = String.join(" · ", labels);
+            for (String want : new String[]{"★4♥", "★8♥", "★10♥", "★A♥", "★6♥",
+                    "★6♠", "★J♠", "★2♠", "★7♠"})
+                check(all.contains(want));
+            String guide = game.guidance(Collections.singletonList(joker), -1, game.moves());
+            check(guide.startsWith("9 pilihan:") && guide.contains("★8♥")
+                    && guide.contains("★2♠"));
+            // Dua joker sekaligus: sambung 2 urutan satu ujung, semua
+            // kelompok yang sah tetap ditawarkan (bukan satu pilihan).
+            long pairChoices = game.moves().stream()
+                    .filter(m -> m.target >= 0
+                            && m.cards.equals(Arrays.asList(JOKER, WILD_ACE))).count();
+            check(pairChoices >= 5);
+        }
+    }
+
     public static void main(String[] args) {
         String[] names = {" Eka ", "Ayu", "Bima", "Citra", "Dian"};
         Game named = new Game(new Random(2), names);
@@ -906,6 +945,7 @@ public class GameTest {
         matikanKartu();
         prioritasPok();
         pokScreenshot1404();
+        jokerTunggalSemuaPilihan();
         seriPenuh();
         penurunPertamaPvp();
         scoring();

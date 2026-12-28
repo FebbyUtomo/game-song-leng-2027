@@ -216,4 +216,13 @@ const pvpModel = resultImageModel({finished: true, round: 3, rounds: 3, code: '1
 assert(pvpModel.roomDetail.includes('PvP · Ruang 12345678 · Host: Febby'));
 assert(pvpModel.durationLine.includes('tidak tercatat'));
 assert.strictEqual(formatDuration(45000), '45 dtk');
+// Joker tunggal: guidance menyebut semua pilihan, bukan valid[0] saja.
+const jokerChoices = [
+  {cards: [52], target: 0, kind: 'sambung', label: '5♥  6♥  7♥  ★8♥'},
+  {cards: [52], target: 0, kind: 'sambung', label: '★4♥  5♥  6♥  7♥'},
+  {cards: [52], target: 2, kind: 'sambung', label: 'A♥  2♥  3♥  4♥  5♥  ★6♥'},
+  {cards: [52], target: 5, kind: 'sambung', label: '9♠  9♥  9♣  ★'}];
+text = guidanceFor({valid: jokerChoices, targetGroup: -1, selectedCount: 1, opened: true});
+assert(text.startsWith('4 pilihan:') && text.includes('Kelompok 1') && text.includes('★4♥')
+  && text.includes('Kelompok 3') && text.includes('Tekan Sambung untuk memilih'), text);
 console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, penurun pertama PvP, subset pok, dan gambar hasil lulus.');
