@@ -39,19 +39,8 @@ public final class RoomServer {
         server = HttpServer.create(address, 64);
         server.createContext(PATH, this::handle);
         server.createContext(Spectator.PATH, this::watch);
-        server.createContext("/", exchange -> {
-            try (exchange) {
-                if (!"/".equals(exchange.getRequestURI().getPath())) {
-                    exchange.sendResponseHeaders(404, -1);
-                    return;
-                }
-                byte[] ready = "SONG LENG siap".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
-                exchange.getResponseHeaders().set("Cache-Control", "no-store");
-                exchange.sendResponseHeaders(200, ready.length);
-                exchange.getResponseBody().write(ready);
-            }
-        });
+        // Public web game on the same process/port: /, static assets, /game, /server.
+        server.createContext("/", new WebServer(this)::handle);
         server.setExecutor(workers);
     }
 
@@ -98,7 +87,7 @@ public final class RoomServer {
     }
 
     // Viewing must never refresh a player's presence, skip a turn or deal a round.
-    private synchronized String spectatorView(String address, String code) throws Rejected {
+    synchronized String spectatorView(String address, String code) throws Rejected {
         checkJoin(address, clock.getAsLong());
         long now = clock.getAsLong();
         Room room = rooms.get(code);
@@ -142,6 +131,23 @@ public final class RoomServer {
             exchange.sendResponseHeaders(200, bytes.size());
             bytes.writeTo(exchange.getResponseBody());
         }
+    }
+
+    // In-process equivalent of RoomApi.call for the bundled web game.
+    State localCall(String address, int action, String code, String token, String input,
+                    int revision, int move) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeByte(VERSION);
+        try {
+            request(address, action, code.trim().toUpperCase(java.util.Locale.ROOT), token, input,
+                    revision, move, action == JOIN || action == PLAY,
+                    action == CREATE || action == JOIN || action == PLAY, out);
+        } catch (Rejected e) {
+            out.writeUTF(e.getMessage());
+        }
+        out.flush();
+        return parse(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
     }
 
     private static String randomId(int length, String alphabet) {

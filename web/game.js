@@ -34,7 +34,7 @@ function home() {
   table = null;
   $('desk').hidden = $('leave').hidden = true;
   $('home').hidden = false;
-  $('status').textContent = 'MEJA PRIVAT';
+  $('status').textContent = 'MEJA PUBLIK';
   showHistory();
 }
 function mode(online, spectator = false) {

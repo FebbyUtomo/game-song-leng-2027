@@ -19,11 +19,26 @@ import static id.febby.songleng.RoomApi.*;
 
 public final class WebServer {
     private final String upstream;
+    private final RoomServer rooms;
     private final Map<String, Table> sessions = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
 
     WebServer(String upstream) {
         this.upstream = upstream.trim().replaceFirst("/+$", "");
+        this.rooms = null;
+    }
+
+    // Bundled mode: web game and room server share one process (Render public deploy).
+    WebServer(RoomServer rooms) {
+        this.rooms = rooms;
+        this.upstream = System.getenv().getOrDefault("PUBLIC_URL", "https://song-leng.onrender.com")
+                .trim().replaceFirst("/+$", "");
+    }
+
+    private State callRoom(String address, int action, String code, String token, String name,
+                           int revision, int move) throws IOException {
+        return rooms != null ? rooms.localCall(address, action, code, token, name, revision, move)
+                : call(upstream, action, code, token, name, revision, move);
     }
 
     public static void main(String[] args) throws IOException {
@@ -34,7 +49,7 @@ public final class WebServer {
         http.start();
     }
 
-    private void handle(HttpExchange request) throws IOException {
+    void handle(HttpExchange request) throws IOException {
         try (request) {
             request.getResponseHeaders().set("Cache-Control", "no-store");
             request.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
@@ -55,7 +70,7 @@ public final class WebServer {
                         String[] parts = pair.split("=", 2);
                         if (parts.length == 2) fields.put(parts[0], URLDecoder.decode(parts[1], UTF_8));
                     }
-                    reply = command(fields);
+                    reply = command(fields, clientAddress(request));
                 } catch (Rejected e) {
                     reply = json(Map.of("error", e.getMessage()));
                 } catch (IllegalArgumentException e) {
@@ -88,11 +103,21 @@ public final class WebServer {
         }
     }
 
+    private static String clientAddress(HttpExchange request) {
+        String forwarded = request.getRequestHeaders().getFirst("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) return forwarded.split(",")[0].trim();
+        return request.getRemoteAddress().getAddress().getHostAddress();
+    }
+
     String command(Map<String,String> input) throws IOException {
+        return command(input, "127.0.0.1");
+    }
+
+    String command(Map<String,String> input, String address) throws IOException {
         long now = System.currentTimeMillis();
         sessions.values().removeIf(t -> now - t.lastSeen > 3600000);
         String op = input.getOrDefault("op", "");
-        if (op.equals("watch")) return watch(input.getOrDefault("code", "").trim());
+        if (op.equals("watch")) return watch(address, input.getOrDefault("code", "").trim());
         if (Set.of("solo", "create", "join").contains(op)) {
             if (sessions.size() >= 200) throw new Rejected("Meja penuh. Coba lagi nanti.");
             String player = name(input.getOrDefault("player", ""));
@@ -113,7 +138,7 @@ public final class WebServer {
                 String code = input.getOrDefault("code", "").trim();
                 if (!(op.equals("create") && code.isEmpty()) && !code.matches("[0-9]{8}"))
                     throw new Rejected("Nomor ruang harus 8 digit.");
-                table.state = call(upstream, op.equals("create") ? CREATE : JOIN, code, "", player, 0, rounds);
+                table.state = callRoom(address, op.equals("create") ? CREATE : JOIN, code, "", player, 0, rounds);
             }
             table.confirm();
             sessions.put(table.id, table);
@@ -126,7 +151,7 @@ public final class WebServer {
             State s = table.state;
             int rev = Integer.parseInt(input.getOrDefault("revision", "-1"));
             if (op.equals("leave")) {
-                if (!s.code.isEmpty() && !s.finished()) call(upstream, LEAVE, s.code, s.token, "", s.revision, -1);
+                if (!s.code.isEmpty() && !s.finished()) callRoom(address, LEAVE, s.code, s.token, "", s.revision, -1);
                 sessions.remove(table.id);
                 return json(Map.of("closed", true));
             }
@@ -140,7 +165,7 @@ public final class WebServer {
                     default -> throw new Rejected("Perintah tidak dikenal.");
                 };
                 try {
-                    State update = call(upstream, action, s.code, s.token, "", s.revision, move);
+                    State update = callRoom(address, action, s.code, s.token, "", s.revision, move);
                     if (update != null) table.state = update;
                     table.confirm();
                 } catch (Rejected e) {
@@ -158,8 +183,18 @@ public final class WebServer {
 
     private record Broadcast(String code, String stream, int revision, long confirmed, String body) {}
 
-    private String watch(String code) throws IOException {
+    private String watch(String address, String code) throws IOException {
         if (!code.matches("[0-9]{8}")) throw new Rejected("Nomor ruang harus 8 digit.");
+        if (rooms != null) {
+            String view;
+            try {
+                view = rooms.spectatorView(address, code);
+            } catch (Rejected e) {
+                throw new Rejected("Terlalu banyak percobaan. Coba lagi nanti.");
+            }
+            if (view == null) throw new Rejected("Ruang tidak ditemukan atau sudah ditutup.");
+            return view;
+        }
         HttpURLConnection http = (HttpURLConnection) new URL(upstream + Spectator.PATH).openConnection();
         http.setInstanceFollowRedirects(false);
         http.setConnectTimeout(6000);

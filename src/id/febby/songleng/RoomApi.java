@@ -84,36 +84,40 @@ final class RoomApi {
             }
             if (http.getResponseCode() != 200) throw new IOException();
             try (DataInputStream in = new DataInputStream(new BufferedInputStream(http.getInputStream()))) {
-                if (in.readUnsignedByte() != VERSION) throw new IOException();
-                String error = in.readUTF();
-                if (!error.isEmpty()) throw new Rejected(error);
-                if (!in.readBoolean()) return null;
-                State state = new State();
-                state.code = in.readUTF();
-                state.token = in.readUTF();
-                state.seat = index(in, SEATS);
-                state.revision = in.readInt();
-                for (int i = 0; i < SEATS; i++) state.names[i] = in.readUTF();
-                if (in.readBoolean()) state.game = readGame(in, state);
-                int rounds = in.read();
-                if (rounds != -1) {
-                    if (rounds < MIN_ROUNDS || rounds > MAX_ROUNDS) throw new IOException();
-                    state.rounds = rounds;
-                    state.tableId = in.readUTF();
-                    int completed = index(in, rounds + 1);
-                    if (state.game == null ? completed != 0 :
-                            state.game.over ? completed == 0 : completed == rounds) throw new IOException();
-                    state.scores = new int[completed][SEATS];
-                    for (int[] row : state.scores)
-                        for (int i = 0; i < SEATS; i++) row[i] = in.readInt();
-                }
-                // Older servers end the response after scores. Move indices must agree.
-                if (state.game != null) state.game.expandedExtensions = in.read() == EXTENSION_RULES;
-                return state;
+                return parse(in);
             }
         } finally {
             http.disconnect();
         }
+    }
+
+    static State parse(DataInputStream in) throws IOException {
+        if (in.readUnsignedByte() != VERSION) throw new IOException();
+        String error = in.readUTF();
+        if (!error.isEmpty()) throw new Rejected(error);
+        if (!in.readBoolean()) return null;
+        State state = new State();
+        state.code = in.readUTF();
+        state.token = in.readUTF();
+        state.seat = index(in, SEATS);
+        state.revision = in.readInt();
+        for (int i = 0; i < SEATS; i++) state.names[i] = in.readUTF();
+        if (in.readBoolean()) state.game = readGame(in, state);
+        int rounds = in.read();
+        if (rounds != -1) {
+            if (rounds < MIN_ROUNDS || rounds > MAX_ROUNDS) throw new IOException();
+            state.rounds = rounds;
+            state.tableId = in.readUTF();
+            int completed = index(in, rounds + 1);
+            if (state.game == null ? completed != 0 :
+                    state.game.over ? completed == 0 : completed == rounds) throw new IOException();
+            state.scores = new int[completed][SEATS];
+            for (int[] row : state.scores)
+                for (int i = 0; i < SEATS; i++) row[i] = in.readInt();
+        }
+        // Older servers end the response after scores. Move indices must agree.
+        if (state.game != null) state.game.expandedExtensions = in.read() == EXTENSION_RULES;
+        return state;
     }
 
     private static int index(DataInputStream in, int limit) throws IOException {

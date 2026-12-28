@@ -30,7 +30,7 @@ Uji lokal dengan JDK 17 dan Docker tanpa membuka layanan publik:
 ```sh
 docker build -t song-room .
 docker run --rm -d --name song-room-test -p 127.0.0.1:18137:8080 song-room
-javac -encoding UTF-8 -d build/server src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/Spectator.java server/RoomServer.java tests/RoomTest.java
+javac -encoding UTF-8 -d build/server src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/Spectator.java server/RoomServer.java web/WebServer.java tests/RoomTest.java
 java -cp build/server id.febby.songleng.RoomTest http://127.0.0.1:18137
 docker stop song-room-test
 ```
@@ -41,7 +41,7 @@ Tanpa Docker, kompilasi seperti di atas dan jalankan RoomTest tanpa argumen untu
 
 1. [Buka konfigurasi Render](https://render.com/deploy?repo=https://github.com/FebbyUtomo/game-song-leng-2027/tree/devin/1798258582-online-room) dari cabang ruang online. Setelah cabang itu digabung ke `main`, gunakan [konfigurasi utama](https://render.com/deploy?repo=https://github.com/FebbyUtomo/game-song-leng-2027). Jika pemilih cabang tidak mengenali garis miring, gunakan [New Web Service](https://dashboard.render.com/web/new), pilih **Public Git Repository**, masukkan `https://github.com/FebbyUtomo/game-song-leng-2027`, lalu pilih cabang yang memuat server.
 2. Periksa satu **Web Service** Docker, direktori akar, **Free ($0)**, Singapura, pemeriksaan kesehatan `/`, dan deploy otomatis nonaktif. Tanpa database atau disk. Gunakan paket akun gratis tanpa metode pembayaran. Hentikan jika diminta kartu, biaya, atau paket berbayar. [Batas gratis Render](https://render.com/docs/free): 750 jam instans per bulan dibagi dalam satu workspace; bandwidth dan waktu build juga dibatasi. Kelebihan pemakaian bisa ditagih bila ada metode pembayaran.
-3. Sesudah layanan aktif, buka URL HTTPS yang diberikan Render. Tunggu sampai **SONG LENG siap**, lalu gunakan alamat itu di APK. Setelah 15 menit tanpa trafik, layanan tidur dan perlu sekitar satu menit untuk aktif kembali. Ruang tidak bertahan saat layanan tidur atau dimulai ulang.
+3. Sesudah layanan aktif, buka URL HTTPS yang diberikan Render: root `/` adalah halaman game web publik (lawan komputer, main online, Tonton), dan alamat yang sama dipakai di APK untuk ruang online. Setelah 15 menit tanpa trafik, layanan tidur dan perlu sekitar satu menit untuk aktif kembali. Ruang tidak bertahan saat layanan tidur atau dimulai ulang.
 
 Server membatasi pembuatan ruang per IP koneksi langsung (5 per 60 detik, maksimal 10 ruang bersamaan). Setelah 5 kegagalan bergabung dalam semenit dari IP yang sama, server melayani permintaan gabung dengan jeda satu detik tanpa mengunci nama atau jaringan. Maksimal empat permintaan dapat menunggu sekaligus. Pemain di belakang proksi yang sama dapat berbagi batas ini. Giliran dan sambung ulang tidak memakai kuota gabung. Gunakan nomor acak dan bagikan secara pribadi; nomor ruang bukan autentikasi identitas.
 
@@ -104,7 +104,7 @@ javac --release 8 -encoding UTF-8 -cp "$cp" -d build/tests tests/ResultLogTest.j
 java -cp "$cp:build/tests" id.febby.songleng.ResultLogTest
 ```
 
-### Pratinjau web privat (JDK 17)
+### Web publik dan pratinjau lokal (JDK 17)
 
 Dari akar repositori:
 
@@ -113,7 +113,7 @@ javac -encoding UTF-8 -d build/web src/id/febby/songleng/Game.java src/id/febby/
 java -cp build/web id.febby.songleng.WebServer
 ```
 
-Buka http://127.0.0.1:8170 atau gunakan pratinjau privat terautentikasi ke port itu. Jangan buka langsung ke internet. Tidak ada perubahan pada layanan Render atau proses pembuatan APK. Mode komputer dijalankan oleh proses Java lokal. Nama terkunci selama bermain. Pilih kartu, lalu **Turunkan**; untuk menyambung pilih juga kelompok tujuan. **Petunjuk** hanya memilih kartu, bukan memainkan langkah.
+Di Render, versi web ini terdeploy publik satu proses dengan RoomServer di https://song-leng.onrender.com/. Untuk pratinjau lokal terpisah, buka http://127.0.0.1:8170. Mode komputer dijalankan oleh proses Java lokal. Nama terkunci selama bermain. Pilih kartu, lalu **Turunkan**; untuk menyambung pilih juga kelompok tujuan. **Petunjuk** hanya memilih kartu, bukan memainkan langkah.
 
 Untuk pengujian lokal, jalankan RoomServer pada port 8080 dan gunakan `java -Droom.server=http://127.0.0.1:8080 -Dweb.port=8170 -cp build/web id.febby.songleng.WebServer`. Alamat server tampil di formulir; jangan menyertakan kredensial. Di mode online, Enter dengan nomor terisi berarti **Gabung**, sedangkan tombol **Buat ruang** tetap dapat membuat nomor khusus.
 
