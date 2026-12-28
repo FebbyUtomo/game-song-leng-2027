@@ -458,10 +458,13 @@ public class MainActivity extends Activity {
         screen.addView(label(state.rounds > 1 ? state.rounds + " ronde • APK 1.5 atau lebih baru"
                 : "Meja versi lama • 1 ronde", 14, MINT), FILL, AUTO);
         button(row(50), "Bagikan undangan", false, 1, () -> {
+            String base = room.server.replaceAll("/+$", "");
             Intent invite = new Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, "SONG LENG • Main online\nServer: " + room.server
                             + (numeric ? "\nNomor ruang: " : "\nKode server lama: ") + state.code
-                            + (numeric ? "\nIsi nama dan nomor, lalu pilih Gabung."
+                            + (numeric ? "\nLink Join: " + base + "/?ruang=" + state.code + "&mode=join"
+                                    + "\nLink Tonton: " + base + "/?ruang=" + state.code + "&mode=tonton"
+                                    + "\nDi APK: isi nama dan nomor, lalu pilih Gabung."
                                     : "\nPilih kode server lama, isi nama dan kode, lalu pilih Gabung."));
             startActivity(Intent.createChooser(invite, "Undang teman"));
         });

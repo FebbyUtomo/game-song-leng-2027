@@ -22,6 +22,52 @@ function notice(message) {
   $('notice').hidden = !message;
   $('notice').textContent = message;
 }
+// Share links carry only the room code the creator chose to share, never a
+// player token: ?ruang=12345678&mode=join for players, &mode=tonton to watch.
+function parseShareParams(search) {
+  const params = new URLSearchParams(search);
+  const code = params.get('ruang') || '';
+  const mode = params.get('mode') || '';
+  if (!/^[0-9]{8}$/.test(code) || !['join', 'tonton'].includes(mode)) return null;
+  return {code, mode};
+}
+function shareLink(code, mode) {
+  return location.origin + location.pathname + '?ruang=' + code + '&mode=' + mode;
+}
+async function shareOrCopy(code, mode) {
+  const link = shareLink(code, mode);
+  const label = mode === 'join' ? 'Join' : 'Tonton';
+  const text = mode === 'join'
+    ? 'SONG LENG • Gabung ruang ' + code + ', isi nama lalu tekan Gabung.'
+    : 'SONG LENG • Tonton pertandingan ruang ' + code + '.';
+  if (navigator.share) {
+    try {
+      await navigator.share({title:'SONG LENG', text, url:link});
+      return;
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    notice('Link ' + label + ' tersalin: ' + link);
+  } catch {
+    notice('Salin link ' + label + ' ini: ' + link);
+  }
+}
+function sharePanel(code) {
+  const panel = element('div', null, 'share');
+  panel.append(element('p', 'Bagikan link ruang ' + code + ':'));
+  for (const mode of ['join', 'tonton']) {
+    const row = element('div', null, 'share-row');
+    const link = element('a', shareLink(code, mode));
+    link.href = shareLink(code, mode);
+    row.append(link, button('Salin link ' + (mode === 'join' ? 'Join' : 'Tonton'),
+      () => shareOrCopy(code, mode)));
+    panel.append(row);
+  }
+  return panel;
+}
 function home() {
   clearTimeout(timer);
   watching?.controller.abort();
@@ -170,7 +216,8 @@ function render() {
   $('desk').replaceChildren();
   if (!t.match) {
     const lobby = element('div', null, 'panel center');
-    lobby.append(element('h2', 'Ruang ' + t.code), element('p', t.rounds + ' ronde · Bagikan nomor ruang ke empat teman.'));
+    lobby.append(element('h2', 'Ruang ' + t.code), element('p', t.rounds + ' ronde · Bagikan link Join ke empat teman, link Tonton ke penonton.'));
+    lobby.append(sharePanel(t.code));
     t.names.forEach((name,i) => lobby.append(element('div', (i+1) + '. ' + (name || 'Menunggu…') + (i === t.seat ? ' (kamu)' : ''), 'row')));
     const start = button('Mulai permainan', () => send('start'), 'gold');
     start.disabled = !t.names.every(Boolean);
@@ -217,6 +264,7 @@ function render() {
   } else if (t.moves) actions.append(button('Lewat', () => send('play'), 'gold'));
   rack.append(line, guidance, hand, actions);
   $('desk').append(heading, players, felt, rack);
+  if (t.code) $('desk').append(sharePanel(t.code));
   update();
 }
 function rank(c) { return c >= 52 ? c : c % 13; }
@@ -481,7 +529,17 @@ function renderWatch(t) {
 }
 
 showHistory();
+const shared = parseShareParams(location.search);
 const saved = storage('sessionStorage','table');
 const savedWatch = storage('sessionStorage', 'watchRoom');
-if (saved) send('poll', {id:saved});
+if (shared) {
+  // A shared link only pre-fills the room; joining/watching still needs the
+  // visitor's own name and tap, never an automatic join.
+  mode(shared.mode === 'join', shared.mode === 'tonton');
+  $('setup').elements.code.value = shared.code;
+  notice(shared.mode === 'join'
+    ? 'Ruang ' + shared.code + ' terisi. Isi nama lalu tekan Gabung.'
+    : 'Ruang ' + shared.code + ' terisi. Tekan Tonton pertandingan.');
+  (shared.mode === 'join' ? $('setup').elements.player : $('begin')).focus();
+} else if (saved) send('poll', {id:saved});
 else if (savedWatch) startWatching(...savedWatch.split(':'));

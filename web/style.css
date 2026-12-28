@@ -126,6 +126,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
   .rack .actions button{min-height:38px;padding:4px}
   .playing #notice{position:fixed;top:0;bottom:auto;margin:0;padding:4px 8px;pointer-events:none}
 }
+.share{margin:16px 0;text-align:left}
+.share p{margin-bottom:8px}
+.share-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.share-row a{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--mint);font-size:14px}
+.share-row button{flex:none}
 .watch-panel .group{border:1px solid var(--line);border-radius:10px;min-height:44px}
 .watch-panel .panel{margin-top:16px}
 .watch-panel .panel p{margin:16px 0 0}
