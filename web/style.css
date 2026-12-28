@@ -277,4 +277,6 @@ header strong{color:#e8c476;font-family:Georgia,serif}
 .mini.joker-color{background:linear-gradient(160deg,#fff3d6,#ffd9a8);color:#8a1c34}
 .mini.joker-black{background:linear-gradient(160deg,#f4f1ea,#d8d3c8);color:#22262b}
 @media(max-width:760px){.face.joker-face .joker-art{width:min(31px,92%)}
-  .face .joker-word{font-size:9px}.mini.joker-mini .joker-art{width:19px}}
+  /* "JOKER★" must fit the ~34px HP hand card whole, not clip to "OKER★". */
+  .face .joker-word{font-size:7px;letter-spacing:0;white-space:nowrap}
+  .mini.joker-mini .joker-art{width:19px}}

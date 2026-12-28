@@ -842,7 +842,8 @@ public class MainActivity extends Activity {
             // A♠ uses a wide emoji glyph on some Android versions.
             float width = (right - left) * (c == WILD_ACE ? .46f : .69f);
             float size = Math.min((bottom - top - dp(4)) * .39f, width);
-            card.setTextSize(TypedValue.COMPLEX_UNIT_PX, isPrintedJoker(c) ? size * .52f : size);
+            // "JOKER★" is six glyphs: keep it inside the compact card width.
+            card.setTextSize(TypedValue.COMPLEX_UNIT_PX, isPrintedJoker(c) ? size * .38f : size);
         });
         GradientDrawable paper = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 chosen ? new int[]{0xfffff6b5, GOLD, 0xffffaf35}
