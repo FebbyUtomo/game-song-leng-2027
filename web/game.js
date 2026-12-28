@@ -443,7 +443,7 @@ function guidanceFor(state) {
   if (!opened) return 'Buka dengan 3–5 kartu berurutan satu lambang.';
   if (selectedCount === 1 || selectedCount === 2)
     return 'Kartu ini tidak bisa disambung ke kelompok mana pun. Pilih kartu lain, atau 3+ kartu untuk pok/seri baru.';
-  return 'Buat seri, pok (3–4 kartu sama angka), atau ketuk kelompok untuk menyambung.';
+  return 'Buat seri, pok (3–4 kartu sama angka, atau 2 kartu sama angka + joker), atau ketuk kelompok untuk menyambung.';
 }
 // Only a full run flips into one stacked card: an Ace at both ends
 // (A-2-...-K-A), so neither end can be extended. A run that is not full

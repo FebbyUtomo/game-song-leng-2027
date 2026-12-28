@@ -371,11 +371,14 @@ public class GameTest {
         pokAs.opened[0] = true;
         check(pokAs.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
                 && m.cards.equals(Arrays.asList(13, 26, 39))));
-        // A♠★ bukan As keempat untuk pok: tidak ada pok yang memuatnya.
+        // A♠★ bukan As biasa, tetapi sebagai joker ia melengkapi pok As:
+        // A♥-A♣-A♠★, fisiknya tetap WILD_ACE (lihat pokJoker()).
         Game pokWild = deal(13, 26, WILD_ACE, 40);
         pokWild.opened[0] = true;
-        for (Move m : pokWild.moves())
-            check(m.group == null || m.group.run || !m.cards.contains(WILD_ACE));
+        check(pokWild.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.equals(Arrays.asList(13, 26, WILD_ACE))
+                && m.group.faces.equals(Arrays.asList(13, 26, WILD_ACE))
+                && !m.group.faces.contains(0)));
         // Sambung seri dengan As normal: A♥ menutup ujung bawah 2♥-3♥-4♥.
         Game sambungAs = onTable(true, Arrays.asList(14, 15, 16), 13, 40);
         Move asBawah = extension(sambungAs, Collections.singletonList(13));
@@ -399,6 +402,87 @@ public class GameTest {
         Move wildKePok = extension(pokSambung, Collections.singletonList(WILD_ACE));
         check(wildKePok != null && wildKePok.extended.faces.contains(WILD_ACE)
                 && !wildKePok.extended.faces.contains(0));
+    }
+
+    // BangBoss 28 Des 2026 13:22 WIB: "Joker/Kartu As Sekop juga bisa
+    // POK, melengkapi 2 kartu lainnya." 7♠=6, 7♥=19; joker tampil
+    // sebagai kartu fisiknya (★/A♠★), tidak terikat satu lambang wakil.
+    private static void pokJoker() {
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            Game pok = deal(6, 19, joker, 40);
+            pok.opened[0] = true;
+            Move move = null;
+            for (Move m : pok.moves())
+                if (m.target < 0 && !m.group.run
+                        && m.cards.equals(Arrays.asList(6, 19, joker))) move = m;
+            check(move != null && move.group.faces.equals(Arrays.asList(6, 19, joker))
+                    && move.group.physicalAt(2) == joker
+                    && move.group.label().contains("★"));
+            check(!pok.guidance(Arrays.asList(6, 19, joker), -1, pok.moves())
+                    .contains("tidak bisa dipakai untuk kartu senilai"));
+            pok.play(move);
+            check(pok.table.size() == 1 && pok.table.get(0).faces.size() == 3
+                    && pok.hands.get(0).equals(Collections.singletonList(40)));
+            // Habis dengan pok joker tetap SONG +100.
+            Game song = deal(6, 19, joker);
+            song.opened[0] = true;
+            song.play(hint(song.moves()));
+            check(song.over && song.points(0) == 100);
+            // Dua kartu sama persis + joker bukan pok (lambang harus beda),
+            // dan satu kartu + joker + nilai lain juga bukan pok.
+            for (Game invalid : Arrays.asList(deal(6, 6, joker, 40), deal(6, 20, joker, 40))) {
+                invalid.opened[0] = true;
+                for (Move m : invalid.moves())
+                    check(m.target >= 0 || m.group.run || !m.cards.contains(joker));
+            }
+        }
+    }
+
+    // BangBoss 28 Des 2026 13:23 WIB: "5♠-6♠-7♠, joker ditaruh menimpa
+    // salah satu kartunya kalo dipasang diatas 7, kartu 8 mati, artinya
+    // cuma bisa masuk kartu 9, begitu juga kalo dibawahnya". Joker di
+    // ujung menempati nilai berikutnya; kartu asli nilai itu mati dan
+    // tidak bisa masuk/menggantikan joker, sambungan lanjut sesudahnya.
+    // Sekop: 3♠=2, 4♠=3, 5♠=4, 6♠=5, 7♠=6, 8♠=7, 9♠=8, 10♠=9.
+    private static void matikanKartu() {
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            // Pilihan pemain: joker disambung ke 5♠-6♠-7♠ boleh di atas
+            // (menempati 8♠) atau di bawah (menempati 4♠).
+            Game pilih = onTable(true, Arrays.asList(4, 5, 6), joker, 40);
+            boolean atas = false, bawah = false;
+            for (Move m : pilih.moves()) {
+                if (m.target != 0 || !m.cards.equals(Collections.singletonList(joker))) continue;
+                atas |= m.extended.faces.equals(Arrays.asList(4, 5, 6, 7))
+                        && m.extended.physical(7) == joker;
+                bawah |= m.extended.faces.equals(Arrays.asList(3, 4, 5, 6))
+                        && m.extended.physical(3) == joker;
+            }
+            check(atas && bawah);
+            // Di atas 7: 5♠-6♠-7♠-★(8♠). Kartu 8♠ mati, cuma 9♠ masuk.
+            Game top = onTableJoker(Arrays.asList(4, 5, 6, 7), 7, joker, 7, 8, 9, 40);
+            check(top.table.get(0).label().contains("★8♠"));
+            check(!top.table.get(0).accepts(7) && top.table.get(0).accepts(8));
+            check(extension(top, Collections.singletonList(7)) == null);
+            check(extension(top, Arrays.asList(7, 8)) == null);
+            Move ke9 = extension(top, Collections.singletonList(8));
+            check(ke9 != null && ke9.extended.faces.equals(Arrays.asList(4, 5, 6, 7, 8))
+                    && ke9.extended.physical(7) == joker);
+            check(extension(top, Arrays.asList(8, 9)) != null);
+            check(top.guidance(Collections.singletonList(7), 0, top.moves())
+                    .contains("9♠"));
+            // Di bawah 5: ★(4♠)-5♠-6♠-7♠. Kartu 4♠ mati, cuma 3♠ masuk.
+            Game bottom = onTableJoker(Arrays.asList(3, 4, 5, 6), 3, joker, 1, 2, 3, 40);
+            check(bottom.table.get(0).label().contains("★4♠"));
+            check(!bottom.table.get(0).accepts(3) && bottom.table.get(0).accepts(2));
+            check(extension(bottom, Collections.singletonList(3)) == null);
+            check(extension(bottom, Arrays.asList(2, 3)) == null);
+            Move ke3 = extension(bottom, Collections.singletonList(2));
+            check(ke3 != null && ke3.extended.faces.equals(Arrays.asList(2, 3, 4, 5, 6))
+                    && ke3.extended.physical(3) == joker);
+            check(extension(bottom, Arrays.asList(1, 2)) != null);
+            check(bottom.guidance(Collections.singletonList(3), 0, bottom.moves())
+                    .contains("3♠"));
+        }
     }
 
     private static void finishingBonuses() {
@@ -586,6 +670,8 @@ public class GameTest {
         pokDanSambung();
         sambungDuaUjungDanJoker();
         asSekopJoker();
+        pokJoker();
+        matikanKartu();
         scoring();
         finishingBonuses();
         skipPassedPlayers();

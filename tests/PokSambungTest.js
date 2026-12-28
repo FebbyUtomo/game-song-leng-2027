@@ -27,6 +27,20 @@ assert.deepStrictEqual(valid, [pokMove], 'pok harus tetap bisa turun walau targe
 let text = guidanceFor({valid, targetGroup: 0, selectedCount: 3, opened: true});
 assert(text.includes('Siap') && !text.includes('penuh'), text);
 
+// Pok joker (BangBoss 28 Des 2026): 2 kartu sama angka + joker bisa
+// diturunkan sebagai pok, baik joker cetak ★=52 maupun As sekop A♠★=53.
+for (const joker of [52, 53]) {
+  const jokerHand = [6, 19, joker, 40];
+  const pokJokerMove = {cards: [6, 19, joker], target: -1,
+    label: joker === 52 ? '7♠  7♥  ★' : '7♠  7♥  A♠★'};
+  valid = matchesFor([pokJokerMove], jokerHand, new Set([0, 1, 2]), 0);
+  assert.deepStrictEqual(valid, [pokJokerMove], 'pok joker harus bisa turun walau target seri');
+  text = guidanceFor({valid, targetGroup: 0, selectedCount: 3, opened: true});
+  assert(text.includes('Siap') && text.includes('★'), text);
+}
+text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 3, opened: true});
+assert(text.includes('2 kartu sama angka + joker'), text);
+
 // Sambung ke tumpukan seri 5 kartu sah dan menghasilkan 6 kartu.
 const stackJoin = {cards: [45], target: 0, label: '6♠  ★7♠  8♠  9♠  10♠  J♠'};
 valid = matchesFor([stackJoin], hand, new Set([2]), 0);
@@ -67,4 +81,19 @@ const fullFaces = 'A♠  2♠  3♠  4♠  5♠  6♠  7♠  8♠  9♠  10♠  
 assert.deepStrictEqual(stackInfo(fullFaces, true),
   {faces: fullFaces.split(/\s+/), count: 14, range: 'A♠–A♠', top: 'A♠'});
 assert.strictEqual(stackInfo('7♠  7♥  7♣  7♦  7♥', false), null, 'pok bukan tumpukan seri');
-console.log('Pok, sambung tanpa batas 5, open maksimal 5, dan flip tumpukan lulus.');
+// Matikan kartu (BangBoss 28 Des 2026): 5♠-6♠-7♠-★(8♠) di meja, kartu
+// 8♠=7 mati (tidak ada langkah untuknya), cuma 9♠=8 yang bisa masuk.
+// Di bawah sama: ★(4♠)-5♠-6♠-7♠, 4♠=3 mati, cuma 3♠=2 yang masuk.
+const deadHand = [7, 8, 40];
+const join9 = {cards: [8], target: 0, label: '5♠  6♠  7♠  ★8♠  9♠'};
+valid = matchesFor([join9], deadHand, new Set([0]), 0);
+assert.deepStrictEqual(valid, [], '8♠ mati sesudah joker menempati posisinya');
+valid = matchesFor([join9], deadHand, new Set([1]), 0);
+assert.deepStrictEqual(valid, [join9], '9♠ tetap bisa menyambung sesudah joker');
+const deadBelowHand = [2, 3, 40];
+const join3 = {cards: [2], target: 0, label: '3♠  ★4♠  5♠  6♠  7♠'};
+valid = matchesFor([join3], deadBelowHand, new Set([1]), 0);
+assert.deepStrictEqual(valid, [], '4♠ mati sesudah joker menempati posisinya');
+valid = matchesFor([join3], deadBelowHand, new Set([0]), 0);
+assert.deepStrictEqual(valid, [join3], '3♠ tetap bisa menyambung sesudah joker');
+console.log('Pok, pok joker, matikan kartu, sambung tanpa batas 5, open maksimal 5, dan flip tumpukan lulus.');

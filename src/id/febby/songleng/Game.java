@@ -327,6 +327,23 @@ final class Game implements Serializable {
                     if (same.size() == (omit == -1 ? 4 : 3))
                         moves.add(new Move(new Group(same, false, -1)));
                 }
+                // Pok joker (BangBoss, 28 Dec 2026): a joker completes two
+                // same-rank cards of different suits into a three-card pok.
+                // Like a joker sambung into a pok, it is stored as its
+                // physical card, not bound to one represented suit, so a
+                // real card of any missing suit can still sambung later.
+                if (!wild) continue;
+                for (int first = 0; first < 4; first++) {
+                    for (int second = first + 1; second < 4; second++) {
+                        if (!hand.contains(first * 13 + rank)
+                                || !hand.contains(second * 13 + rank)) continue;
+                        for (int joker : new int[]{JOKER, WILD_ACE}) {
+                            if (!hand.contains(joker)) continue;
+                            moves.add(new Move(new Group(Arrays.asList(
+                                    first * 13 + rank, second * 13 + rank, joker), false, -1)));
+                        }
+                    }
+                }
             }
         }
         return moves;
@@ -415,7 +432,7 @@ final class Game implements Serializable {
         if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau pilih baris untuk menyambung."
                 : "Buka dengan 3+ kartu berurutan satu lambang.";
         if (Collections.frequency(cards, JOKER) + Collections.frequency(cards, WILD_ACE) > 1)
-            return "Seri baru maksimal satu joker. Pilih baris untuk menyambung.";
+            return "Kelompok baru maksimal satu joker. Pilih baris untuk menyambung.";
         for (int card : cards) {
             if (Collections.frequency(cards, card) > 1) return "Kartu sama persis. Pilih satu " + face(card) + " saja.";
         }
@@ -440,7 +457,8 @@ final class Game implements Serializable {
         }
         if (!oneSuit && !opened[turn]) return "Pembuka harus berurutan dengan lambang sama.";
         if (!oneSuit && !sameRank) return "Lambang berbeda? Semua nilai harus sama.";
-        if (!oneSuit && hasJoker(cards)) return "Joker tidak bisa dipakai untuk kartu senilai.";
+        if (!oneSuit && sameRank && hasJoker(cards))
+            return "Pok joker melengkapi dua kartu senilai berlambang berbeda. Pilih dua kartu sama angka + satu joker.";
         if (cards.size() < 3) return "Perlu 3 kartu. Pilihan ini tak bisa dilengkapi dari tanganmu.";
         return "Urutkan tanpa celah. As hanya di awal atau akhir.";
     }
