@@ -239,6 +239,168 @@ public class GameTest {
                 check(m.group.faces.equals(Arrays.asList(10, 11, 12)));
     }
 
+    private static Game onTableJoker(List<Integer> faces, int jokerFace, int jokerCard,
+                                     Integer... cards) {
+        Game game = deal(cards);
+        game.opened[0] = true;
+        game.table.add(new Group(faces, true, jokerFace, jokerCard));
+        return game;
+    }
+
+    private static Move extension(Game game, List<Integer> cards) {
+        for (Move m : game.moves())
+            if (m.target == 0 && m.cards.equals(cards)) return m;
+        return null;
+    }
+
+    // BangBoss 28 Des 2026 13:20 WIB: "dua2nya boleh atas dan bawah,
+    // maksimal 2 kartu yg turun. begitu juga kalo ada JOKER, sambungan nya
+    // tetap nilai kartu setelahnya". Kartu sekop: 4=5♠, 5=6♠, 6=7♠, dst.
+    private static void sambungDuaUjungDanJoker() {
+        // (a) Sambung boleh ujung bawah, ujung atas, atau satu-satu di kedua
+        // ujung; dua kartu sekaligus di satu ujung juga boleh.
+        Game dua = onTable(true, Arrays.asList(4, 5, 6), 3, 7, 40);
+        check(extension(dua, Collections.singletonList(3)) != null);
+        check(extension(dua, Collections.singletonList(7)) != null);
+        Move split = extension(dua, Arrays.asList(3, 7));
+        check(split != null && split.extended.faces.equals(Arrays.asList(3, 4, 5, 6, 7)));
+        Game bawah2 = onTable(true, Arrays.asList(4, 5, 6), 2, 3, 40);
+        check(extension(bawah2, Arrays.asList(2, 3)).extended.faces
+                .equals(Arrays.asList(2, 3, 4, 5, 6)));
+        Game atas2 = onTable(true, Arrays.asList(4, 5, 6), 7, 8, 40);
+        check(extension(atas2, Arrays.asList(7, 8)).extended.faces
+                .equals(Arrays.asList(4, 5, 6, 7, 8)));
+
+        // (b) Sekali sambung maksimal 2 kartu: 3 kartu berurutan di ujung
+        // atas, ujung bawah, maupun campuran kedua ujung tidak ditawarkan.
+        for (Game tiga : Arrays.asList(
+                onTable(true, Arrays.asList(4, 5, 6), 7, 8, 9, 40),
+                onTable(true, Arrays.asList(4, 5, 6), 1, 2, 3, 40),
+                onTable(true, Arrays.asList(4, 5, 6), 3, 7, 8, 40))) {
+            for (Move m : tiga.moves()) check(m.target < 0 || m.cards.size() <= 2);
+        }
+        Game tigaAtas = onTable(true, Arrays.asList(4, 5, 6), 7, 8, 9, 40);
+        check(extension(tigaAtas, Arrays.asList(7, 8, 9)) == null);
+        check(tigaAtas.guidance(Arrays.asList(7, 8, 9), 0, tigaAtas.moves())
+                .contains("maksimal dua kartu"));
+
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            // (c) Joker di ujung atas: 5♠-6♠-★(7♠). Sambungan berikutnya
+            // tetap 8♠ (bukan 9♠), posisi joker tidak bergeser walau
+            // disambung 2 kartu ke atas atau 1 kartu ke bawah.
+            Game atas = onTableJoker(Arrays.asList(4, 5, 6), 6, joker, 3, 7, 8, 40);
+            check(atas.table.get(0).accepts(7) && !atas.table.get(0).accepts(8)
+                    && atas.table.get(0).accepts(3));
+            check(extension(atas, Collections.singletonList(8)) == null);
+            Move ke8 = extension(atas, Collections.singletonList(7));
+            check(ke8 != null && ke8.extended.faces.equals(Arrays.asList(4, 5, 6, 7))
+                    && ke8.extended.physical(6) == joker && ke8.extended.physical(7) == 7);
+            Move ke9 = extension(atas, Arrays.asList(7, 8));
+            check(ke9 != null && ke9.extended.faces.equals(Arrays.asList(4, 5, 6, 7, 8))
+                    && ke9.extended.physical(6) == joker);
+            Move keBawah = extension(atas, Collections.singletonList(3));
+            check(keBawah != null && keBawah.extended.faces.equals(Arrays.asList(3, 4, 5, 6))
+                    && keBawah.extended.physical(6) == joker);
+            // Sesudah 8♠ turun, giliran berikutnya sambungannya 9♠.
+            atas.play(ke8);
+            atas.turn = 0;
+            atas.hands.set(0, new ArrayList<>(Arrays.asList(8, 40)));
+            Move lanjut = extension(atas, Collections.singletonList(8));
+            check(lanjut != null && lanjut.extended.faces.equals(Arrays.asList(4, 5, 6, 7, 8))
+                    && lanjut.extended.physical(6) == joker);
+
+            // (c) Joker di ujung bawah: ★(5♠)-6♠-7♠. Sambungan bawah
+            // berikutnya tetap 4♠ (bukan 3♠), joker tetap mewakili 5♠.
+            Game bawah = onTableJoker(Arrays.asList(4, 5, 6), 4, joker, 2, 3, 7, 40);
+            check(bawah.table.get(0).accepts(3) && !bawah.table.get(0).accepts(2)
+                    && bawah.table.get(0).accepts(7) && !bawah.table.get(0).accepts(8));
+            check(extension(bawah, Collections.singletonList(2)) == null);
+            Move ke4 = extension(bawah, Collections.singletonList(3));
+            check(ke4 != null && ke4.extended.faces.equals(Arrays.asList(3, 4, 5, 6))
+                    && ke4.extended.physical(4) == joker && ke4.extended.physical(3) == 3);
+            Move ke3 = extension(bawah, Arrays.asList(2, 3));
+            check(ke3 != null && ke3.extended.faces.equals(Arrays.asList(2, 3, 4, 5, 6))
+                    && ke3.extended.physical(4) == joker);
+            Move keAtas = extension(bawah, Collections.singletonList(7));
+            check(keAtas != null && keAtas.extended.faces.equals(Arrays.asList(4, 5, 6, 7))
+                    && keAtas.extended.physical(4) == joker);
+            // Sesudah 4♠ turun, sambungan bawah berikutnya 3♠.
+            bawah.play(ke4);
+            bawah.turn = 0;
+            bawah.hands.set(0, new ArrayList<>(Arrays.asList(2, 40)));
+            Move lanjutBawah = extension(bawah, Collections.singletonList(2));
+            check(lanjutBawah != null
+                    && lanjutBawah.extended.faces.equals(Arrays.asList(2, 3, 4, 5, 6))
+                    && lanjutBawah.extended.physical(4) == joker);
+
+            // (c) Joker di tengah: 5♠-★(6♠)-7♠ tetap di tengah sesudah
+            // disambung kedua ujung sekaligus.
+            Game tengah = onTableJoker(Arrays.asList(4, 5, 6), 5, joker, 3, 7, 40);
+            check(tengah.table.get(0).accepts(3) && tengah.table.get(0).accepts(7)
+                    && !tengah.table.get(0).accepts(2) && !tengah.table.get(0).accepts(8));
+            Move kedua = extension(tengah, Arrays.asList(3, 7));
+            check(kedua != null && kedua.extended.faces.equals(Arrays.asList(3, 4, 5, 6, 7))
+                    && kedua.extended.physical(5) == joker);
+        }
+    }
+
+    // BangBoss 28 Des 2026 13:21 WIB: "Kartu AS, selain AS Sekop adalah
+    // As normal, khusus As Sekop = JOKER". A♥=13, A♣=26, A♦=39 normal;
+    // A♠ fisik hanya ada sebagai WILD_ACE=53 (face 0 hanya nilai wakil).
+    private static void asSekopJoker() {
+        check(face(13).equals("A♥") && face(26).equals("A♣") && face(39).equals("A♦")
+                && face(WILD_ACE).equals("A♠★"));
+        // Jumlah deck saat ini (108): A♠ biasa 0, A♠★ wild 2, joker cetak
+        // ★ terpisah 4, As suit lain masing-masing 2.
+        Game deckGame = new Game(new Random(7));
+        int[] counts = new int[54];
+        for (List<Integer> hand : deckGame.hands) for (int card : hand) counts[card]++;
+        for (int card : deckGame.reserve) counts[card]++;
+        check(counts[0] == 0 && counts[WILD_ACE] == 2 && counts[JOKER] == 4
+                && counts[13] == 2 && counts[26] == 2 && counts[39] == 2);
+        // As normal dalam seri: A♥-2♥-3♥ tanpa joker; A♥ tidak bisa
+        // mengisi celah 3♥-4♥ seolah wild.
+        Game seriAs = deal(13, 14, 15, 40);
+        check(seriAs.moves().stream().anyMatch(m -> m.target < 0 && m.group.run
+                && m.group.faces.equals(Arrays.asList(13, 14, 15))
+                && m.group.jokers.isEmpty()));
+        check(deal(13, 15, 16).moves().isEmpty());
+        check(deal(39, 41, 42).moves().isEmpty());
+        // As normal dalam pok: A♥-A♣-A♦ kelompok senilai yang sah.
+        Game pokAs = deal(13, 26, 39, 40);
+        pokAs.opened[0] = true;
+        check(pokAs.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.equals(Arrays.asList(13, 26, 39))));
+        // A♠★ bukan As keempat untuk pok: tidak ada pok yang memuatnya.
+        Game pokWild = deal(13, 26, WILD_ACE, 40);
+        pokWild.opened[0] = true;
+        for (Move m : pokWild.moves())
+            check(m.group == null || m.group.run || !m.cards.contains(WILD_ACE));
+        // Sambung seri dengan As normal: A♥ menutup ujung bawah 2♥-3♥-4♥.
+        Game sambungAs = onTable(true, Arrays.asList(14, 15, 16), 13, 40);
+        Move asBawah = extension(sambungAs, Collections.singletonList(13));
+        check(asBawah != null && asBawah.extended.faces.equals(Arrays.asList(13, 14, 15, 16))
+                && asBawah.extended.jokers.isEmpty());
+        // Sambung seri dengan A♠★: wild, boleh mewakili A♠ di ujung bawah
+        // 2♠-3♠-4♠ maupun 5♠ di ujung atas — bukan As biasa saja.
+        Game sambungWild = onTable(true, Arrays.asList(1, 2, 3), WILD_ACE, 40);
+        boolean wakilAs = false, wakilLima = false;
+        for (Move m : sambungWild.moves()) {
+            if (m.target != 0 || !m.cards.equals(Collections.singletonList(WILD_ACE))) continue;
+            wakilAs |= m.extended.faces.equals(Arrays.asList(0, 1, 2, 3))
+                    && m.extended.physical(0) == WILD_ACE;
+            wakilLima |= m.extended.faces.equals(Arrays.asList(1, 2, 3, 4))
+                    && m.extended.physical(4) == WILD_ACE;
+        }
+        check(wakilAs && wakilLima);
+        // Sambung pok As dengan A♠★ masuk sebagai wild (face 53), bukan
+        // sebagai face A♠ biasa (0).
+        Game pokSambung = onTable(false, Arrays.asList(13, 26, 39), WILD_ACE, 40);
+        Move wildKePok = extension(pokSambung, Collections.singletonList(WILD_ACE));
+        check(wildKePok != null && wildKePok.extended.faces.contains(WILD_ACE)
+                && !wildKePok.extended.faces.contains(0));
+    }
+
     private static void finishingBonuses() {
         Game leng = deal(4);
         leng.opened[0] = true;
@@ -422,6 +584,8 @@ public class GameTest {
         combinations();
         extensions();
         pokDanSambung();
+        sambungDuaUjungDanJoker();
+        asSekopJoker();
         scoring();
         finishingBonuses();
         skipPassedPlayers();
