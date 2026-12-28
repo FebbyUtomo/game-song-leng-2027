@@ -56,8 +56,8 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah:
 - Mulai ronde kedua, kocok bebas seluruh 108 kartu tanpa syarat pembuka. Tiap pemain mendapat 20 kartu dengan nol, satu, atau lebih joker. Delapan kartu disisihkan. Satu ronde meja berbeda dari satu putaran giliran. Permainan luring baru selalu dimulai dari ronde pertama.
 - Untuk kocokan bebas independen dan seragam, peluang mengulang satu susunan lengkap tidak lebih besar dari peluang mengulang tangan pemain pertama. Dari C(108,20) pilihan kartu fisik, paling banyak 4²⁰ pilihan menghasilkan wajah kartu yang sama (maksimal empat salinan per wajah). Batas 4²⁰ / C(108,20) lebih kecil dari 1/100.000. Kartu individual bisa berulang.
 - Tiap pemain membuka dengan 3–5 kartu berurutan satu lambang. As bisa rendah atau tinggi, bukan K–A–2. Seri baru boleh memakai maksimal satu joker. Tanda ★ menunjukkan posisi tetap joker.
-- Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan tiga atau empat kartu senilai berbeda lambang, atau sambung ke satu baris di meja. Tanpa ambil atau buang.
-- **Sambung seri:** tambahkan maksimal dua kartu satu lambang tanpa celah. Pada 5♥–6♥–7♥, bisa 3♥ dan 4♥, 8♥ dan 9♥, atau 4♥ dan 8♥. Turunkan 3–5 kartu berurutan sebagai baris baru. Seri tidak boleh melebihi lima kartu, termasuk joker. Joker bisa menyambung ujung bawah atau atas, termasuk jika sudah ada joker.
+- Berikutnya pilih satu tindakan per giliran: buka seri lagi, turunkan pok (tiga atau empat kartu sama angka, berbeda lambang), atau sambung ke satu baris di meja. Tanpa ambil atau buang.
+- **Sambung seri:** tambahkan maksimal dua kartu satu lambang tanpa celah. Pada 5♥–6♥–7♥, bisa 3♥ dan 4♥, 8♥ dan 9♥, atau 4♥ dan 8♥. Turunkan 3–5 kartu berurutan sebagai baris baru. Seri tidak boleh melebihi lima kartu, termasuk joker. Di web, seri yang sudah lima kartu tampil terlipat (flip) menjadi satu tumpukan kartu berbadge jumlah dan rentangnya (mis. 6♠–10♠ · penuh); ketuk tumpukan untuk mengintip kelima kartunya, ketuk lagi untuk melipat. Kelompok penuh tidak bisa disambung; pilihan kartu yang sah diarahkan ke kelompok lain atau turun sebagai pok/seri baru. Joker bisa menyambung ujung bawah atau atas, termasuk jika sudah ada joker.
 - **Sambung senilai:** tambahkan satu joker atau satu kartu senilai, termasuk kartu identik dari dek kedua. Contoh: 7♥ bisa disambung ke 7♥–7♣–7♦.
 - Aturan sambung baru berlaku luring dan di ruang multironde yang dibuat dengan aplikasi serta server baru. Meja versi lama tetap memakai aturan satu kartu tanpa duplikat agar semua pemain di satu meja memakai urutan langkah yang sama.
 - Lewat hanya jika tidak ada langkah. Pemain yang sudah lewat menunggu pembagian kartu berikutnya, meskipun ada sambungan baru. Yang habis duluan menang. Bila semua sudah lewat, yang paling sedikit sisanya menang; jika sama, seri.
@@ -109,7 +109,7 @@ java -cp "$cp:build/tests" id.febby.songleng.ResultLogTest
 Dari akar repositori:
 
 ```sh
-javac -encoding UTF-8 -d build/web src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/Spectator.java web/WebServer.java
+javac -encoding UTF-8 -d build/web src/id/febby/songleng/Game.java src/id/febby/songleng/RoomApi.java server/Spectator.java server/RoomServer.java web/WebServer.java
 java -cp build/web id.febby.songleng.WebServer
 ```
 
@@ -118,6 +118,8 @@ Di Render, versi web ini terdeploy publik satu proses dengan RoomServer di https
 Untuk pengujian lokal, jalankan RoomServer pada port 8080 dan gunakan `java -Droom.server=http://127.0.0.1:8080 -Dweb.port=8170 -cp build/web id.febby.songleng.WebServer`. Alamat server tampil di formulir; jangan menyertakan kredensial. Di mode online, Enter dengan nomor terisi berarti **Gabung**, sedangkan tombol **Buat ruang** tetap dapat membuat nomor khusus.
 
 Untuk bermain bersama Android v1.10-uji3, pilih **Main online**. Web memakai protokol APK melalui server web ke https://song-leng.onrender.com. Pastikan APK memakai alamat yang sama dan versi server mendukung aturan yang diinginkan. Gunakan nomor ruang 8 digit dan lima nama berbeda. Pembuat ruang memulai saat semua terhubung. Jika layanan tidur, tunggu sekitar satu menit dan coba lagi.
+
+Pemain web di ruang online bisa **ngobrol (chat)** dengan pemain lain di ruang yang sama dari panel Ngobrol di bawah meja (maksimal 200 karakter, jeda anti-spam 1 detik). Chat hanya untuk pemain berkursi; penonton tidak bisa membaca atau ikut chat, dan chat tidak bocor ke ruang lain. Pemain Android belum menampilkan chat.
 
 **Tonton** → masukkan nomor ruang 8 digit → **Tonton pertandingan**. Siapa pun yang mengetahui nomor dan dapat mengakses server baru bisa melihat nama, jumlah kartu, kelompok di meja, giliran serta skor, bukan isi tangan. Bagikan nomor hanya kepada orang yang diizinkan. Penonton tidak mengambil kursi dan tidak bisa bermain atau menutup ruang. Tombol **Kembali** hanya menghentikan tampilan.
 

@@ -137,6 +137,66 @@ public class GameTest {
         check(old.moves().isEmpty());
     }
 
+    // Feedback 28 Dec 2026: pok triple was rejected next to a full run, and
+    // sambung sometimes failed. Engine rules: pok 3-4 same rank as a new
+    // group; a run may be extended only while the result stays <= 5 cards.
+    private static void pokDanSambung() {
+        // Screenshot: full run 6-7-8-9-10 spades on the table, pok 7-7-7 in hand.
+        Game pok = onTable(true, Arrays.asList(5, 6, 7, 8, 9), 6, 19, 45, 40);
+        Move triple = null;
+        for (Move m : pok.moves())
+            if (m.target < 0 && m.cards.equals(Arrays.asList(6, 19, 45))) triple = m;
+        check(triple != null && !triple.group.run);
+        pok.play(triple);
+        check(pok.table.size() == 2 && pok.table.get(1).faces.size() == 3);
+        // Pok empat kartu sama angka juga kelompok baru yang sah.
+        Game pok4 = deal(6, 19, 32, 45, 40);
+        pok4.opened[0] = true;
+        check(pok4.moves().stream().anyMatch(m -> m.target < 0
+                && m.cards.equals(Arrays.asList(6, 19, 32, 45))));
+        // Sambung sah: seri 3 kartu + 1 atau 2 kartu, hasil akhir <= 5.
+        Game one = onTable(true, Arrays.asList(3, 4, 5), 6, 40);
+        check(one.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.equals(Collections.singletonList(6))));
+        Game two = onTable(true, Arrays.asList(3, 4, 5), 6, 7, 40);
+        Move joined = null;
+        for (Move m : two.moves())
+            if (m.target == 0 && m.cards.equals(Arrays.asList(6, 7))) joined = m;
+        check(joined != null && joined.extended.faces.size() == 5);
+        two.play(joined);
+        check(two.table.get(0).faces.size() == 5);
+        // Sambung yang membuat seri > 5 tidak pernah ditawarkan.
+        Game four = onTable(true, Arrays.asList(3, 4, 5, 6), 7, 8, 40);
+        for (Move m : four.moves()) check(m.target < 0 || m.cards.size() == 1);
+        Game full = onTable(true, Arrays.asList(5, 6, 7, 8, 9), 4, 10, JOKER);
+        for (Move m : full.moves()) check(m.target < 0);
+        check(full.guidance(Collections.singletonList(10), 0, full.moves())
+                .contains("maksimal lima"));
+        // Aturan Song (BangBoss 28 Des 2026): seri dipasang kecil ke besar.
+        // Setiap seri baru dan hasil sambung harus tetap berurutan naik;
+        // sambung hanya memperpanjang urutan itu, maksimal lima kartu.
+        Game naik = deal(7, 5, 6, 40);
+        naik.opened[0] = true;
+        Move seri = null;
+        for (Move m : naik.moves())
+            if (m.target < 0 && m.cards.equals(Arrays.asList(5, 6, 7))) seri = m;
+        check(seri != null && seri.group.faces.equals(Arrays.asList(5, 6, 7)));
+        Game sambung = onTable(true, Arrays.asList(5, 6, 7), 4, 8, 40);
+        for (Move m : sambung.moves()) {
+            if (m.target < 0) continue;
+            List<Integer> faces = m.extended.faces;
+            check(faces.size() <= MAX_RUN);
+            for (int i = 1; i < faces.size(); i++)
+                check(faces.get(i) == faces.get(i - 1) + 1);
+        }
+        // Urutan terbalik besar ke kecil bukan seri yang ditawarkan.
+        Game terbalik = deal(12, 11, 10, 40);
+        terbalik.opened[0] = true;
+        for (Move m : terbalik.moves())
+            if (m.target < 0 && m.group.run)
+                check(m.group.faces.equals(Arrays.asList(10, 11, 12)));
+    }
+
     private static void finishingBonuses() {
         Game leng = deal(4);
         leng.opened[0] = true;
@@ -318,6 +378,7 @@ public class GameTest {
         check(passes.over && passes.result().equals("Dewi menang!"));
         combinations();
         extensions();
+        pokDanSambung();
         scoring();
         finishingBonuses();
         skipPassedPlayers();

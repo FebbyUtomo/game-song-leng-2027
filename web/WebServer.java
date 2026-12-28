@@ -2,7 +2,8 @@ package id.febby.songleng;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
+import java.io.*;
+import java.net.URLEncoder;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.net.HttpURLConnection;
@@ -141,6 +142,9 @@ public final class WebServer {
                 table.state = callRoom(address, op.equals("create") ? CREATE : JOIN, code, "", player, 0, rounds);
             }
             table.confirm();
+            if (!table.state.code.isEmpty()) {
+                try { table.fetchChat(null); } catch (IOException ignored) { }
+            }
             sessions.put(table.id, table);
             return table.view();
         }
@@ -150,12 +154,18 @@ public final class WebServer {
             table.lastSeen = now;
             State s = table.state;
             int rev = Integer.parseInt(input.getOrDefault("revision", "-1"));
+            if (op.equals("chat")) {
+                if (s.code.isEmpty()) throw new Rejected("Chat hanya untuk ruang online.");
+                table.fetchChat(input.getOrDefault("text", ""));
+                return table.view();
+            }
             if (op.equals("leave")) {
                 if (!s.code.isEmpty() && !s.finished()) callRoom(address, LEAVE, s.code, s.token, "", s.revision, -1);
                 sessions.remove(table.id);
                 return json(Map.of("closed", true));
             }
             if (!op.equals("poll") && rev != s.revision) throw new Rejected("Giliran telah berubah.");
+            int chatBefore = table.chatRevision;
             int move = Integer.parseInt(input.getOrDefault("move", "-1"));
             if (!s.code.isEmpty() && !s.finished()) {
                 int action = switch (op) {
@@ -177,7 +187,10 @@ public final class WebServer {
                 else if (op.equals("play") && !s.game.over) table.play(move);
                 else if (!op.equals("poll")) throw new Rejected("Langkah tidak sah.");
             }
-            return table.state.revision == rev ? "{}" : table.view();
+            if (!table.state.code.isEmpty()) {
+                try { table.fetchChat(null); } catch (IOException ignored) { /* chat must not break play */ }
+            }
+            return table.state.revision == rev && table.chatRevision == chatBefore ? "{}" : table.view();
         }
     }
 
@@ -248,6 +261,67 @@ public final class WebServer {
         volatile long lastSeen = System.currentTimeMillis();
         State state = new State();
         volatile Broadcast broadcast;
+        int chatRevision;
+        final List<Map<String,Object>> chats = new ArrayList<>();
+        boolean chatUnavailable;
+
+        // Chat is fetched with the player's own room token, which never
+        // leaves this server. A null text only reads new messages.
+        void fetchChat(String text) throws IOException {
+            State s = state;
+            RoomServer.ChatView view;
+            if (rooms != null) {
+                view = rooms.chat(s.code, s.token, text, chatRevision);
+            } else {
+                StringBuilder body = new StringBuilder("code=").append(URLEncoder.encode(s.code, UTF_8))
+                        .append("&token=").append(URLEncoder.encode(s.token, UTF_8))
+                        .append("&since=").append(chatRevision);
+                if (text != null) body.append("&text=").append(URLEncoder.encode(text, UTF_8));
+                HttpURLConnection http = (HttpURLConnection) new URL(upstream + "/song-leng/chat").openConnection();
+                http.setInstanceFollowRedirects(false);
+                http.setConnectTimeout(6000);
+                http.setReadTimeout(8000);
+                http.setDoOutput(true);
+                http.setRequestMethod("POST");
+                http.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                byte[] payload = body.toString().getBytes(UTF_8);
+                http.setFixedLengthStreamingMode(payload.length);
+                try {
+                    try (var out = http.getOutputStream()) { out.write(payload); }
+                    if (http.getResponseCode() == 404) {
+                        chatUnavailable = true;
+                        if (text != null) throw new Rejected("Chat perlu server baru. Perbarui server ruang.");
+                        return;
+                    }
+                    if (http.getResponseCode() != 200) throw new IOException();
+                    try (var in = new DataInputStream(new BufferedInputStream(http.getInputStream()))) {
+                        String error = in.readUTF();
+                        if (!error.isEmpty()) throw new Rejected(error);
+                        int revision = in.readInt();
+                        int count = in.readUnsignedByte();
+                        List<RoomServer.ChatMsg> messages = new ArrayList<>();
+                        for (int i = 0; i < count; i++)
+                            messages.add(new RoomServer.ChatMsg(in.readInt(), in.readUnsignedByte(),
+                                    in.readUTF(), in.readUTF()));
+                        view = new RoomServer.ChatView(revision, messages);
+                    }
+                } finally {
+                    http.disconnect();
+                }
+            }
+            chatUnavailable = false;
+            for (RoomServer.ChatMsg msg : view.messages()) {
+                if (msg.seq() <= chatRevision) continue;
+                Map<String,Object> row = new LinkedHashMap<>();
+                row.put("seq", msg.seq());
+                row.put("seat", msg.seat());
+                row.put("name", msg.name());
+                row.put("text", msg.text());
+                chats.add(row);
+            }
+            while (chats.size() > 50) chats.remove(0);
+            chatRevision = Math.max(chatRevision, view.revision());
+        }
 
         void confirm() {
             State s = state;
@@ -290,6 +364,11 @@ public final class WebServer {
             data.put("round", s.roundNumber());
             data.put("rounds", s.rounds);
             data.put("finished", s.finished());
+            if (!s.code.isEmpty()) {
+                data.put("chats", chats);
+                data.put("chatRevision", chatRevision);
+                data.put("chatUnavailable", chatUnavailable);
+            }
             if (g != null) {
                 data.put("match", g.matchId);
                 data.put("turn", g.turn);
@@ -300,6 +379,8 @@ public final class WebServer {
                 data.put("sizes", g.hands.stream().map(List::size).toList());
                 data.put("last", Arrays.asList(g.last));
                 data.put("groups", g.table.stream().map(Game.Group::label).toList());
+                data.put("runs", g.table.stream().map(group -> group.run).toList());
+                data.put("fullRuns", g.table.stream().map(group -> fullRun(g, group)).toList());
                 if (g.over) {
                     List<String> details = new ArrayList<>();
                     for (int i = 0; i < SEATS; i++) details.add(g.hasPoints(i) ? g.pointDetails(i) : "Tidak tersedia");
@@ -319,7 +400,6 @@ public final class WebServer {
                 } else if (g.turn == s.seat) {
                     List<Game.Move> options = g.moves();
                     data.put("hint", options.indexOf(Game.hint(options)));
-                    data.put("fullRuns", g.table.stream().map(group -> fullRun(g, group)).toList());
                     data.put("moves", options.stream().map(m -> Map.of("cards", m.cards, "target", m.target,
                             "joker", jokerPlacement(g, m), "label", m.target < 0 ? m.groups.stream().map(Game.Group::label)
                             .collect(Collectors.joining(" / ")) : m.extended.label())).toList());

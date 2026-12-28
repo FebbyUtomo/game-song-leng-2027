@@ -39,6 +39,7 @@ public final class RoomServer {
         server = HttpServer.create(address, 64);
         server.createContext(PATH, this::handle);
         server.createContext(Spectator.PATH, this::watch);
+        server.createContext("/song-leng/chat", this::chat);
         // Public web game on the same process/port: /, static assets, /game, /server.
         server.createContext("/", new WebServer(this)::handle);
         server.setExecutor(workers);
@@ -127,6 +128,84 @@ public final class RoomServer {
                 return;
             }
             exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+            exchange.sendResponseHeaders(200, bytes.size());
+            bytes.writeTo(exchange.getResponseBody());
+        }
+    }
+
+    record ChatMsg(int seq, int seat, String name, String text) {}
+    record ChatView(int revision, List<ChatMsg> messages) {}
+
+    static final int MAX_CHAT = 200;
+    static final long CHAT_COOLDOWN_MS = 1000;
+
+    // Chat lives in the room, keyed by the seated player's token. Spectators
+    // have no token and can never read or post. Chat has its own revision so
+    // a message never invalidates a move another player is about to play.
+    synchronized ChatView chat(String code, String token, String text, int since) throws Rejected {
+        long now = clock.getAsLong();
+        rooms.values().removeIf(room -> room.expired(now));
+        Room room = rooms.get(code);
+        int seat = room == null ? -1 : Arrays.asList(room.tokens).indexOf(token);
+        if (seat < 0) throw new Rejected("Sesi berakhir.");
+        room.seen[seat] = now;
+        if (text != null) {
+            String clean = text.replaceAll("[\\p{Cc}\\p{Cf}]", " ").replaceAll("\\s+", " ").trim();
+            if (clean.isEmpty()) throw new Rejected("Pesan kosong.");
+            if (clean.codePointCount(0, clean.length()) > MAX_CHAT)
+                throw new Rejected("Pesan maksimal " + MAX_CHAT + " karakter.");
+            if (now - room.lastChatAt[seat] < CHAT_COOLDOWN_MS)
+                throw new Rejected("Terlalu cepat. Tunggu sebentar sebelum chat lagi.");
+            room.lastChatAt[seat] = now;
+            room.chats.addLast(new ChatMsg(++room.chatRevision, seat, room.names[seat], clean));
+            while (room.chats.size() > 50) room.chats.removeFirst();
+        }
+        List<ChatMsg> fresh = new ArrayList<>();
+        for (ChatMsg msg : room.chats) if (msg.seq() > since) fresh.add(msg);
+        return new ChatView(room.chatRevision, fresh);
+    }
+
+    private void chat(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            if (!"/song-leng/chat".equals(exchange.getRequestURI().getPath()) ||
+                    !"POST".equals(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
+            byte[] raw = exchange.getRequestBody().readNBytes(4097);
+            if (raw.length > 4096) {
+                exchange.sendResponseHeaders(413, -1);
+                return;
+            }
+            Map<String, String> fields = new HashMap<>();
+            for (String pair : new String(raw, java.nio.charset.StandardCharsets.UTF_8).split("&")) {
+                String[] parts = pair.split("=", 2);
+                if (parts.length == 2) fields.put(parts[0],
+                        java.net.URLDecoder.decode(parts[1], java.nio.charset.StandardCharsets.UTF_8));
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            try {
+                int since = Integer.parseInt(fields.getOrDefault("since", "0"));
+                ChatView view = chat(fields.getOrDefault("code", ""), fields.getOrDefault("token", ""),
+                        fields.containsKey("text") ? fields.get("text") : null, since);
+                out.writeUTF("");
+                out.writeInt(view.revision());
+                out.writeByte(view.messages().size());
+                for (ChatMsg msg : view.messages()) {
+                    out.writeInt(msg.seq());
+                    out.writeByte(msg.seat());
+                    out.writeUTF(msg.name());
+                    out.writeUTF(msg.text());
+                }
+            } catch (Rejected e) {
+                out.writeUTF(e.getMessage());
+            } catch (NumberFormatException e) {
+                exchange.sendResponseHeaders(400, -1);
+                return;
+            }
             exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
             exchange.sendResponseHeaders(200, bytes.size());
             bytes.writeTo(exchange.getResponseBody());
@@ -308,6 +387,9 @@ public final class RoomServer {
         final List<int[]> scores = new ArrayList<>();
         final String[] names = new String[SEATS], tokens = new String[SEATS];
         final long[] seen = new long[SEATS];
+        final Deque<ChatMsg> chats = new ArrayDeque<>();
+        final long[] lastChatAt = new long[SEATS];
+        int chatRevision;
         int revision = 1;
         long finishedAt;
         Game game;
@@ -319,6 +401,7 @@ public final class RoomServer {
             names[0] = host;
             tokens[0] = randomId(32, ALPHABET);
             seen[0] = now;
+            Arrays.fill(lastChatAt, now - CHAT_COOLDOWN_MS);
         }
 
         int join(String player, long now) throws Rejected {

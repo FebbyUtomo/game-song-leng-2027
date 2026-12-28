@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let table, busy, timer, target = -1, selected = new Set(), byRank = false;
+let chatDraft = '', chatFocused = false, peeked = new Set();
 function element(tag, text, cls) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -104,6 +105,9 @@ function home() {
   storage('sessionStorage', 'table', '');
   storage('sessionStorage', 'selection', '');
   table = null;
+  chatDraft = '';
+  chatFocused = false;
+  peeked.clear();
   $('desk').hidden = $('leave').hidden = true;
   $('home').hidden = false;
   $('status').textContent = 'MEJA PUBLIK';
@@ -160,7 +164,10 @@ $('leave').onclick = () => {
 
 async function send(op, extra = {}) {
   if (busy) {
-    if (busy === 'poll' && op !== 'poll') notice('Sedang menyegarkan meja. Ketuk lagi sebentar.');
+    if (busy === 'poll' && op !== 'poll') {
+      notice('Sedang menyegarkan meja…');
+      setTimeout(() => send(op, extra), 450);
+    }
     return;
   }
   clearTimeout(timer);
@@ -205,6 +212,12 @@ function passMessage(t) {
     ? 'Tak ada langkah. Lewat dan tunggu hasil akhir.'
     : 'Tak ada langkah. Lewat hingga ronde berikutnya.';
 }
+function inferRun(label) {
+  const faces = label.split(/\s+/).filter(Boolean).map(f => f.replace('★', ''));
+  if (faces.length < 3) return false;
+  const suit = faces[0].slice(-1);
+  return faces.every(f => f.endsWith(suit));
+}
 function board(t) {
   const heading = element('div', null, 'row');
   heading.append(element('h3', 'Ronde ' + t.round + ' / ' + t.rounds),
@@ -221,16 +234,93 @@ function board(t) {
   const felt = element('div', null, 'felt');
   if (!t.groups.length) felt.append(element('div', '♠  ♥  ♣  ♦  ·  Meja kosong', 'empty'));
   t.groups.forEach((group,i) => {
-    const row = t.watching ? element('div', null, 'group') : button('', () => {
-      if (!t.moves || !t.opened) return;
+    const stack = stackInfo(group, t.runs ? t.runs[i] : inferRun(group));
+    const full = !!(t.fullRuns && t.fullRuns[i]);
+    const key = i + ':' + group;
+    const open = peeked.has(key);
+    const row = button('', () => {
+      if (stack) {
+        // A full run cannot take more cards: tapping it peeks at the pile
+        // instead of trapping the selection on a dead target.
+        if (open) peeked.delete(key); else peeked.add(key);
+        if (target === i) target = -1;
+        if (t.watching) renderWatch(t); else render();
+        return;
+      }
+      if (t.watching || !t.moves || !t.opened) return;
       target = target === i ? -1 : i;
       update();
-    }, 'group');
+    }, 'group' + (stack ? ' stack' : '') + (open ? ' peeked' : ''));
     row.append(element('b', i+1));
-    for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
+    if (stack && !open) {
+      const pile = element('span', null, 'pile');
+      pile.append(element('span', stack.top, 'mini ' + color(stack.top)),
+        element('span', '×' + stack.count, 'badge'));
+      row.append(pile, element('small', stack.range + (full ? ' · penuh' : ''), 'stack-range'));
+      row.title = 'Tumpukan ' + stack.count + ' kartu: ' + group + (full ? ' (penuh, tidak bisa disambung)' : '');
+      row.setAttribute('aria-label', row.title + '. Ketuk untuk melihat isinya.');
+    } else {
+      for (const face of group.split(/\s+/)) row.append(element('span', face, 'mini ' + color(face)));
+      if (stack) row.append(element('small', full ? 'penuh · ketuk untuk lipat' : 'ketuk untuk lipat', 'stack-range'));
+    }
     felt.append(row);
   });
   return {heading, players, felt};
+}
+
+// Room chat: players only. Names and text render through textContent, so a
+// message can never inject markup. The draft survives poll re-renders.
+function chatPanel(t) {
+  const panel = element('section', null, 'chat panel');
+  panel.append(element('h3', 'Ngobrol · ruang ' + t.code));
+  const list = element('div', null, 'chat-list');
+  list.id = 'chatList';
+  const messages = t.chats || [];
+  if (!messages.length) list.append(element('p', 'Belum ada obrolan. Sapa pemain lain di sini.', 'chat-empty'));
+  for (const msg of messages) {
+    const row = element('div', null, 'chat-msg' + (msg.seat === t.seat ? ' mine' : ''));
+    row.append(element('strong', msg.seat === t.seat ? 'Kamu' : msg.name),
+      element('span', msg.text));
+    list.append(row);
+  }
+  panel.append(list);
+  if (t.chatUnavailable) {
+    panel.append(element('p', 'Chat perlu server baru. Permainan tetap jalan.', 'chat-empty'));
+    return panel;
+  }
+  const form = element('form', null, 'chat-form');
+  const input = element('input');
+  input.name = 'text';
+  input.maxLength = 200;
+  input.placeholder = 'Tulis pesan untuk pemain lain…';
+  input.autocomplete = 'off';
+  input.value = chatDraft;
+  input.oninput = () => { chatDraft = input.value; };
+  input.onfocus = () => { chatFocused = true; };
+  input.onblur = () => { chatFocused = false; };
+  const submit = button('Kirim', null, 'gold');
+  submit.type = 'submit';
+  form.append(input, submit);
+  form.onsubmit = event => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    chatDraft = '';
+    input.value = '';
+    send('chat', {text});
+  };
+  panel.append(form);
+  requestAnimationFrame(() => {
+    list.scrollTop = list.scrollHeight;
+    if (chatFocused) {
+      const fresh = document.querySelector('.chat-form input');
+      if (fresh && document.activeElement !== fresh) {
+        fresh.focus();
+        fresh.setSelectionRange(fresh.value.length, fresh.value.length);
+      }
+    }
+  });
+  return panel;
 }
 
 function render() {
@@ -251,6 +341,7 @@ function render() {
     actions.append(t.seat === 0 ? start : element('p', 'Menunggu pembuat ruang memulai permainan.'));
     lobby.append(actions);
     $('desk').append(lobby);
+    if (t.code) $('desk').append(chatPanel(t));
     return;
   }
   if (t.over) return results();
@@ -275,6 +366,7 @@ function render() {
     const card = button(face.slice(0,-1), () => {
       if (!t.moves) return;
       if (selected.has(i)) selected.delete(i); else selected.add(i);
+      if (!selected.size || selected.size >= 3) target = -1;
       update();
     }, 'face ' + color(face));
     card.append(element('span', face.slice(-1)));
@@ -290,7 +382,7 @@ function render() {
   } else if (t.moves) actions.append(button('Lewat', () => send('play'), 'gold'));
   rack.append(line, guidance, hand, actions);
   $('desk').append(heading, players, felt, rack);
-  if (t.code) $('desk').append(sharePanel(t.code));
+  if (t.code) $('desk').append(chatPanel(t), sharePanel(t.code));
   update();
 }
 function rank(c) { return c >= 52 ? c : c % 13; }
@@ -312,11 +404,52 @@ function revealTarget() {
     } else row.scrollIntoView({block:'center'});
   }
 }
+// Pure selection logic. A tapped group narrows extensions to that group,
+// but it must never block a new group (pok/seri baru): three or more cards
+// can only be a new group, and a full run can never be extended. That trap
+// rejected a valid pok 7-7-7 with "Seri penuh" on 28 Dec 2026.
+function matchesFor(moves, hand, selectedIndexes, targetGroup) {
+  const cards = [...selectedIndexes].map(i => hand[i]).sort((a,b) => a-b).join();
+  const same = moves.filter(m => m.cards.join() === cards);
+  // Narrow to the tapped group only while it can actually take these cards.
+  // Otherwise (full run, wrong suit) redirect to any group that can, plus a
+  // new group, instead of leaving the player at a dead end.
+  if (targetGroup < 0 || !same.some(m => m.target === targetGroup)) return same;
+  return same.filter(m => m.target < 0 || m.target === targetGroup);
+}
+function guidanceFor(state) {
+  const {valid, targetGroup, fullRuns, selectedCount, opened} = state;
+  const extensions = [...new Set(valid.filter(m => m.target >= 0).map(m => m.target))];
+  const fresh = valid.filter(m => m.target < 0);
+  if (valid.length && fresh.length && targetGroup >= 0 && fullRuns[targetGroup])
+    return 'Kelompok ' + (targetGroup+1) + ' penuh (5 kartu), tidak bisa disambung. ' +
+      'Kartu terpilih bisa turun sebagai kelompok baru: ' + fresh[0].label + '. Ketuk Turunkan.';
+  if (valid.length && extensions.length && targetGroup >= 0 && !extensions.includes(targetGroup))
+    return 'Kelompok ' + (targetGroup+1) + ' tidak bisa disambung kartu ini. ' +
+      'Sambung ke kelompok ' + extensions.map(i => i+1).join(' atau ') + ': ' + valid[0].label + '.';
+  if (valid.length && extensions.length === 1 && !fresh.length)
+    return 'Sambung kelompok ' + (extensions[0]+1) + ': ' + valid[0].label;
+  if (valid.length) return 'Siap: ' + valid[0].label;
+  if (targetGroup >= 0 && fullRuns[targetGroup])
+    return 'Kelompok ' + (targetGroup+1) + ' penuh (5 kartu), tidak bisa disambung lagi. ' +
+      'Pilih kelompok lain, atau pilih 3+ kartu untuk pok/seri baru.';
+  if (targetGroup >= 0)
+    return 'Kelompok ' + (targetGroup+1) + ' · Pilih kartu yang cocok untuk menyambung (seri hasil akhir maksimal 5 kartu).';
+  if (!opened) return 'Buka dengan 3–5 kartu berurutan satu lambang.';
+  if (selectedCount === 1 || selectedCount === 2)
+    return 'Kartu ini tidak bisa disambung ke kelompok mana pun. Pilih kartu lain, atau 3+ kartu untuk pok/seri baru.';
+  return 'Buat seri, pok (3–4 kartu sama angka), atau ketuk kelompok untuk menyambung.';
+}
+// A run that reached five cards flips into one stacked card with a badge;
+// the range stays readable and a tap peeks at all five faces.
+function stackInfo(label, isRun) {
+  const faces = label.split(/\s+/).filter(Boolean);
+  if (!isRun || faces.length < 5) return null;
+  return {faces, count: faces.length, range: faces[0] + '–' + faces[faces.length-1],
+    top: faces[faces.length-1]};
+}
 function matches() {
-  const cards = [...selected].map(i => table.hand[i]).sort((a,b) => a-b).join();
-  // Like Android: selected cards alone can match an extension; tapping a
-  // group only narrows the choice to that group.
-  return table.moves.filter(m => (target < 0 || m.target === target) && m.cards.join() === cards);
+  return matchesFor(table.moves, table.hand, selected, target);
 }
 function selectionKey() {
   const {id, match, revision, seat, turn, hand} = table;
@@ -352,19 +485,16 @@ function update() {
   else {
     const valid = matches();
     const extensions = [...new Set(valid.filter(move => move.target >= 0).map(move => move.target))];
-    const focus = target >= 0 ? target : extensions.length === 1 ? extensions[0] : -1;
+    const focus = extensions.length === 1 && valid.every(move => move.target >= 0) ? extensions[0]
+      : target >= 0 && extensions.includes(target) ? target : -1;
     document.querySelectorAll('.group').forEach((node,i) => node.classList.toggle('selected', i === focus));
     $('play').disabled = !valid.length;
     $('play').textContent = valid.length && valid.every(move => move.target >= 0) ? 'Sambung' : 'Turunkan';
     const placements = [...new Set(valid.map(move => move.joker).filter(Boolean))];
-    if (table.fullRuns[target]) text = 'Seri penuh (maksimal 5 kartu). Pilih kelompok lain.';
-    else if (placements.length > 1 && focus >= 0) text = 'Kelompok ' + (focus+1) + ' · Joker bisa menjadi ' + placements.join(' atau ') + '.';
-    else if (valid.length && focus >= 0 && valid.every(move => move.target === focus))
-      text = 'Sambung kelompok ' + (focus+1) + ': ' + valid[0].label;
-    else if (valid.length) text = 'Siap: ' + valid[0].label;
-    else if (target >= 0) text = 'Kelompok ' + (target+1) + ' · Pilih kartu yang cocok untuk menyambung.';
-    else if (!table.opened) text = 'Buka dengan 3–5 kartu berurutan satu lambang.';
-    else text = 'Buat seri, kelompok senilai, atau ketuk kelompok untuk menyambung.';
+    text = guidanceFor({valid, targetGroup: target, fullRuns: table.fullRuns || [],
+      selectedCount: selected.size, opened: table.opened});
+    if (placements.length > 1 && focus >= 0 && valid.length)
+      text += ' Joker bisa menjadi ' + placements.join(' atau ') + '.';
   }
   $('guidance').textContent = text;
 }
@@ -376,7 +506,7 @@ function choose() {
   }
   if (choices.length === 1) return submit(choices[0]);
   $('choices').replaceChildren(...choices.map(m => button(
-    (m.target >= 0 ? 'Kelompok ' + (m.target+1) + ' · ' : '') + m.label, () => submit(m))));
+    (m.target >= 0 ? 'Sambung kelompok ' + (m.target+1) + ' · ' : 'Kelompok baru · ') + m.label, () => submit(m))));
   $('picker').showModal();
 }
 
@@ -426,6 +556,7 @@ function results() {
     panel.append(element('p', 'Server lama tidak mengirim semua poin. Peringkat tidak tersedia.'), details,
       button('Kembali', home, 'gold'));
     $('desk').append(panel);
+    if (t.code) $('desk').append(chatPanel(t));
     return;
   }
   panel.append(element('h3', 'Peringkat berdasarkan total poin'));
@@ -455,6 +586,7 @@ function results() {
   else actions.append(button('Ronde berikutnya', () => send('next'), 'gold'));
   panel.append(actions);
   $('desk').append(panel);
+  if (t.code) $('desk').append(chatPanel(t));
 }
 function saveImage(text) {
   const canvas = document.createElement('canvas');

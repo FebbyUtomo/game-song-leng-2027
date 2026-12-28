@@ -112,6 +112,54 @@ public final class WebTest {
         }
     }
 
+    private static String chatSend(WebServer web, String view, String text) throws Exception {
+        return web.command(Map.of("op", "chat", "id", field(view, "id"),
+                "revision", field(view, "revision"), "text", text));
+    }
+
+    private static void chat(WebServer web, java.util.concurrent.atomic.AtomicLong clock) throws Exception {
+        clock.addAndGet(61_000);
+        String host = web.command(Map.of("op","create","player","Feb"));
+        String code = field(host, "code");
+        String guest = web.command(Map.of("op","join","code",code,"player","Syahrul"));
+        String sent = chatSend(web, host, "halo <b>semua</b>, pok dulu ya");
+        if (!sent.contains("\"chats\"") || !sent.contains("Feb") ||
+                !sent.contains("halo <b>semua</b>, pok dulu ya"))
+            throw new AssertionError(sent);
+        String seen = send(web, guest, "poll");
+        if (!seen.contains("halo <b>semua</b>, pok dulu ya") || !seen.contains("\"seat\":0"))
+            throw new AssertionError(seen);
+        // Cooldown anti-spam per pemain.
+        try {
+            chatSend(web, sent, "lagi");
+            throw new AssertionError("Chat cooldown tidak bekerja");
+        } catch (Rejected expected) { }
+        clock.addAndGet(1001);
+        String reply = chatSend(web, seen, "siap, giliranmu feb");
+        if (!send(web, sent, "poll").contains("siap, giliranmu feb"))
+            throw new AssertionError("Balasan chat tidak sampai");
+        // Ruang lain tidak boleh kebocoran chat.
+        String other = web.command(Map.of("op","create","player","Lain"));
+        if (send(web, other, "poll").contains("pok dulu"))
+            throw new AssertionError("Chat bocor ke ruang lain");
+        // Penonton tidak membaca chat.
+        String watching = web.command(Map.of("op","watch","code",code));
+        if (watching.contains("pok dulu") || watching.contains("\"chats\""))
+            throw new AssertionError(watching);
+        // Batas panjang dan pesan kosong ditolak server.
+        clock.addAndGet(1001);
+        try {
+            chatSend(web, reply, "x".repeat(201));
+            throw new AssertionError("Chat >200 diterima");
+        } catch (Rejected expected) { }
+        try {
+            chatSend(web, reply, "   ");
+            throw new AssertionError("Chat kosong diterima");
+        } catch (Rejected expected) { }
+        send(web, reply, "leave");
+        send(web, other, "leave");
+    }
+
     private static void extensionHints() {
         Game g = new Game(Game.NAMES, "test");
         g.opened[0] = true;
@@ -136,7 +184,10 @@ public final class WebTest {
             String server = "http://127.0.0.1:" + rooms.start();
             WebServer web = new WebServer(server + "/");
             solo(web);
+            // Bundled mode is the Render deploy: chat without an HTTP hop.
+            chat(new WebServer(rooms), clock);
             mixed(web, server);
+            chat(web, clock);
             spectators(web, server, clock);
             System.out.println("WebTest OK");
         } finally {

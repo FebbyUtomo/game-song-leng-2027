@@ -25,6 +25,10 @@ final class Spectator {
             data.put("sizes", game.hands.stream().map(List::size).toList());
             data.put("last", Arrays.asList(game.last));
             data.put("groups", game.table.stream().map(Game.Group::label).toList());
+            data.put("runs", game.table.stream().map(group -> group.run).toList());
+            data.put("fullRuns", game.table.stream()
+                    .map(group -> game.expandedExtensions && group.run && group.faces.size() >= Game.MAX_RUN)
+                    .toList());
             data.put("scores", scores.stream().map(row -> Arrays.stream(row).boxed().toList()).toList());
             if (game.over) data.put("result", game.result());
         }
