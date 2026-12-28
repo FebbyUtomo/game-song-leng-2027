@@ -641,10 +641,12 @@ final class Game implements Serializable {
         }
     }
 
+    // Leftover points (BangBoss, 28 Dec 2026): printed jokers and the
+    // wild Ace of Spades -50, a plain Ace -15, J/Q/K -10, pip cards face.
     private static int cardPoints(int card) {
         if (isWild(card)) return -50;
         int rank = card % 13 + 1;
-        return rank == 1 || rank >= 10 ? -10 : -rank;
+        return rank == 1 ? -15 : rank >= 10 ? -10 : -rank;
     }
 
     boolean hasPoints(int player) {

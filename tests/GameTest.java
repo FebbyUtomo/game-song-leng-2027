@@ -770,11 +770,19 @@ public class GameTest {
         check(game.points(0) == -67);
         check(game.pointDetails(0).equals("JOKER★ (−50) + K♠ (−10) + 7♠ (−7)"));
         game.hands.set(1, Arrays.asList(WILD_ACE, 13, 23, 24, 25));
-        check(game.points(1) == -90 && game.pointDetails(1).startsWith("A♠★ (−50)"));
+        check(game.points(1) == -95 && game.pointDetails(1).startsWith("A♠★ (−50)"));
+        // As biasa sisa -15, As Joker tetap -50 (BangBoss, 28 Des 2026).
+        game.hands.set(1, Arrays.asList(13, 26, 39));
+        check(game.points(1) == -45 && game.pointDetails(1)
+                .equals("A♥ (−15) + A♣ (−15) + A♦ (−15)"));
+        game.hands.set(1, Arrays.asList(JOKER, JOKER_BLACK, WILD_ACE));
+        check(game.points(1) == -150);
+        game.hands.set(1, Arrays.asList(10, 11, 12));
+        check(game.points(1) == -30);
         game.hands.set(2, Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 9));
         check(game.points(2) == -64);
         game.hands.set(3, Arrays.asList(39, 39, 26));
-        check(game.points(3) == -30);
+        check(game.points(3) == -45);
         game.over = true;
         game.passes = PLAYERS;
         check(game.result().equals("Seri!"));

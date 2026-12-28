@@ -112,7 +112,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 
 ### Poin & menang
 
-- Kartu tersisa mengurangi poin: joker cetak dan As sekop −50, As lainnya serta K, Q, J −10, kartu 2–10 sesuai angka.
+- Kartu tersisa mengurangi poin: joker cetak dan As Sekop −50, As biasa −15, K/Q/J −10, kartu 2–10 sesuai angka.
 - Contoh: ★ + K♠ + 7♠ = −50 − 10 − 7 = −67 poin.
 - Habis dengan sambungan: **LENG +50**.
 - Habis dengan seri atau kelompok minimal tiga kartu senilai: **SONG +100**.
