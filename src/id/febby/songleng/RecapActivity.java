@@ -156,12 +156,30 @@ public final class RecapActivity extends Activity {
         float nameW = Math.min(280, width * .3f);
         float colW = (width - nameW) / (cols - 1);
         paint.setTextSize(cols > 8 ? 24 : 28);
-        y += 54;
-        tableRow(canvas, paint, model, null, y, M, W, nameW, colW);
+        int rowH = 54, tableTop = y + 14;
+        y += rowH;
+        tableRow(canvas, paint, model, null, y, M, W, nameW, colW, 0);
+        int index = 0;
         for (int p : model.standings) {
-            y += 54;
-            tableRow(canvas, paint, model, p, y, M, W, nameW, colW);
+            y += rowH;
+            tableRow(canvas, paint, model, p, y, M, W, nameW, colW, index++);
         }
+        // Full grid over the row fills, like .recap-table on the web
+        // result screen: inner lines pale, outer border gold.
+        int tableBottom = tableTop + rowH * recapRows;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2);
+        paint.setColor(0x47ffffff);
+        for (int r = 1; r < recapRows; r++)
+            canvas.drawLine(M, tableTop + rowH * r, W - M, tableTop + rowH * r, paint);
+        for (int c = 1; c < cols; c++) {
+            float x = M + nameW + colW * (c - 1);
+            canvas.drawLine(x, tableTop, x, tableBottom, paint);
+        }
+        paint.setStrokeWidth(3);
+        paint.setColor(0xa6ffda89);
+        canvas.drawRect(M, tableTop, W - M, tableBottom, paint);
+        paint.setStyle(Paint.Style.FILL);
         if (!details.isEmpty()) {
             y += 76;
             paint.setColor(GOLD);
@@ -178,14 +196,23 @@ public final class RecapActivity extends Activity {
     }
 
     private static void tableRow(Canvas canvas, Paint paint, ResultImage model, Integer player,
-                                 int y, int M, int W, float nameW, float colW) {
+                                 int y, int M, int W, float nameW, float colW, int index) {
         boolean head = player == null;
-        paint.setColor(head ? 0xff061d20 : PANEL);
+        // Dark gold header, alternating player rows, gold Total column;
+        // the grid lines are stroked over these fills in draw().
+        paint.setColor(head ? 0xff061d20 : index % 2 == 1 ? PANEL : 0x24000000);
         canvas.drawRect(M, y - 40, W - M, y + 14, paint);
+        if (!head) {
+            paint.setColor(0x29c9a24b);
+            canvas.drawRect(M + nameW + colW * model.totalRounds, y - 40, W - M, y + 14, paint);
+        }
         paint.setTypeface(Typeface.DEFAULT_BOLD);
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setColor(head ? GOLD : IVORY);
-        canvas.drawText(head ? "Pemain" : model.names[player], M + 16, y, paint);
+        String name = head ? "Pemain" : model.names[player];
+        while (name.length() > 1 && paint.measureText(name) > nameW - 32)
+            name = name.substring(0, name.length() - 2) + "…";
+        canvas.drawText(name, M + 16, y, paint);
         paint.setTextAlign(Paint.Align.RIGHT);
         for (int r = 0; r <= model.totalRounds; r++) {
             boolean total = r == model.totalRounds;

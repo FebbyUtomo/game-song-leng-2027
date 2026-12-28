@@ -782,9 +782,17 @@ function drawResultImage(model) {
     ctx.fillText(text, x, yy, align === 'left' ? nameW - 16 : colW - 10);
     ctx.textAlign = 'left';
   };
-  const tableRow = (cells, yy, head, total) => {
-    ctx.fillStyle = head ? '#061d20' : total ? 'rgba(201,162,75,.18)' : 'rgba(255,255,255,.05)';
-    ctx.fillRect(M, yy - 40, width, 54);
+  // Real ruled table, mirroring .recap-table on the result screen:
+  // dark gold header, alternating rows, gold Total column, full grid.
+  const rowH = 54, tableTop = y + 14;
+  const tableRow = (cells, yy, head, index) => {
+    ctx.fillStyle = head ? '#061d20'
+      : index % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.14)';
+    ctx.fillRect(M, yy - 40, width, rowH);
+    if (!head) { // Total column tint, under the grid lines
+      ctx.fillStyle = 'rgba(201,162,75,.16)';
+      ctx.fillRect(M + nameW + colW * (cols - 2), yy - 40, colW, rowH);
+    }
     cells.forEach((text, i) => {
       const last = i === cells.length - 1;
       cell(text, i === 0 ? M + 16 : M + nameW + colW * i - 14, yy,
@@ -792,12 +800,29 @@ function drawResultImage(model) {
         head || last ? '#ffda89' : '#fffaf0', head || last || i === 0);
     });
   };
-  y += 54;
-  tableRow(model.recap.headers, y, true, false);
-  for (const row of model.recap.rows) {
-    y += 54;
-    tableRow([row.name, ...row.cells, row.total], y, false, false);
+  y += rowH;
+  tableRow(model.recap.headers, y, true, 0);
+  model.recap.rows.forEach((row, index) => {
+    y += rowH;
+    tableRow([row.name, ...row.cells, row.total], y, false, index);
+  });
+  const tableBottom = tableTop + rowH * recapRows;
+  ctx.strokeStyle = 'rgba(255,255,255,.28)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let r = 1; r < recapRows; r++) { // row lines
+    ctx.moveTo(M, tableTop + rowH * r);
+    ctx.lineTo(W - M, tableTop + rowH * r);
   }
+  for (let c = 1; c < cols; c++) { // column lines
+    const x = M + nameW + colW * (c - 1);
+    ctx.moveTo(x, tableTop);
+    ctx.lineTo(x, tableBottom);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,218,137,.65)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(M, tableTop, width, rowH * recapRows);
   y += 76;
   ctx.fillStyle = '#ffda89';
   ctx.font = 'bold 36px system-ui';
