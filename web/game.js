@@ -240,7 +240,9 @@ function revealTarget() {
 }
 function matches() {
   const cards = [...selected].map(i => table.hand[i]).sort((a,b) => a-b).join();
-  return table.moves.filter(m => m.target === target && m.cards.join() === cards);
+  // Like Android: selected cards alone can match an extension; tapping a
+  // group only narrows the choice to that group.
+  return table.moves.filter(m => (target < 0 || m.target === target) && m.cards.join() === cards);
 }
 function selectionKey() {
   const {id, match, revision, seat, turn, hand} = table;
@@ -270,18 +272,22 @@ function update() {
     node.classList.toggle('selected', on);
     node.setAttribute('aria-pressed', on);
   });
-  document.querySelectorAll('.group').forEach((node,i) => node.classList.toggle('selected', i === target));
   let text;
   if (!table.moves) text = 'Menunggu giliranmu…';
   else if (!table.moves.length) text = passMessage(table);
   else {
     const valid = matches();
+    const extensions = [...new Set(valid.filter(move => move.target >= 0).map(move => move.target))];
+    const focus = target >= 0 ? target : extensions.length === 1 ? extensions[0] : -1;
+    document.querySelectorAll('.group').forEach((node,i) => node.classList.toggle('selected', i === focus));
     $('play').disabled = !valid.length;
-    $('play').textContent = target < 0 ? 'Turunkan' : 'Sambung';
+    $('play').textContent = valid.length && valid.every(move => move.target >= 0) ? 'Sambung' : 'Turunkan';
     const placements = [...new Set(valid.map(move => move.joker).filter(Boolean))];
     if (table.fullRuns[target]) text = 'Seri penuh (maksimal 5 kartu). Pilih kelompok lain.';
-    else if (placements.length > 1) text = 'Kelompok ' + (target+1) + ' · Joker bisa menjadi ' + placements.join(' atau ') + '.';
-    else if (valid.length) text = (target < 0 ? 'Siap: ' : 'Kelompok ' + (target+1) + ': ') + valid[0].label;
+    else if (placements.length > 1 && focus >= 0) text = 'Kelompok ' + (focus+1) + ' · Joker bisa menjadi ' + placements.join(' atau ') + '.';
+    else if (valid.length && focus >= 0 && valid.every(move => move.target === focus))
+      text = 'Sambung kelompok ' + (focus+1) + ': ' + valid[0].label;
+    else if (valid.length) text = 'Siap: ' + valid[0].label;
     else if (target >= 0) text = 'Kelompok ' + (target+1) + ' · Pilih kartu yang cocok untuk menyambung.';
     else if (!table.opened) text = 'Buka dengan 3–5 kartu berurutan satu lambang.';
     else text = 'Buat seri, kelompok senilai, atau ketuk kelompok untuk menyambung.';
@@ -289,13 +295,14 @@ function update() {
   $('guidance').textContent = text;
 }
 function choose() {
-  const choices = [...new Map(matches().map(m => [m.label,m])).values()];
+  const choices = [...new Map(matches().map(m => [m.target + ':' + m.label,m])).values()];
   function submit(move) {
     $('picker').close();
     send('play', {move:table.moves.indexOf(move)});
   }
   if (choices.length === 1) return submit(choices[0]);
-  $('choices').replaceChildren(...choices.map(m => button(m.label, () => submit(m))));
+  $('choices').replaceChildren(...choices.map(m => button(
+    (m.target >= 0 ? 'Kelompok ' + (m.target+1) + ' · ' : '') + m.label, () => submit(m))));
   $('picker').showModal();
 }
 

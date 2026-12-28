@@ -104,6 +104,20 @@ public class GameTest {
         three.play(hint(three.moves()));
         check(three.table.size() == 2 && three.points(0) == 100);
 
+        // Screenshot 28 Dec 2026: A♥2♥3♥ on the table, 4♥ + A♠★ selected.
+        Game shot = onTable(true, Arrays.asList(13, 14, 15), 16, WILD_ACE, 40);
+        Move joined = null;
+        for (Move m : shot.moves())
+            if (m.target == 0 && m.cards.equals(Arrays.asList(16, WILD_ACE))) joined = m;
+        check(joined != null && joined.extended.faces.equals(Arrays.asList(13, 14, 15, 16, 17))
+                && joined.extended.physical(17) == WILD_ACE);
+        shot.play(joined);
+        check(shot.table.get(0).faces.size() == 5 && shot.hands.get(0).equals(Collections.singletonList(40)));
+        Game one = onTable(true, Arrays.asList(13, 14, 15), 16, 40);
+        check(one.moves().stream().anyMatch(m -> m.target == 0 && m.cards.equals(Collections.singletonList(16))));
+        Game two = onTable(true, Arrays.asList(13, 14, 15), 16, 17, 40);
+        check(two.moves().stream().anyMatch(m -> m.target == 0 && m.cards.equals(Arrays.asList(16, 17))));
+
         Game set = onTable(false, Arrays.asList(6, 19, 32, 45), 6, 19);
         check(set.moves().size() == 2);
         set.play(hint(set.moves()));
