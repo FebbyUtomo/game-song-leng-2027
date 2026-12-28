@@ -34,25 +34,48 @@ function parseShareParams(search) {
 function shareLink(code, mode) {
   return location.origin + location.pathname + '?ruang=' + code + '&mode=' + mode;
 }
-async function shareOrCopy(code, mode) {
+// A button named Salin must copy to the clipboard, never open a share
+// sheet: try the async clipboard first, then the textarea fallback that
+// still works where clipboard permission is denied.
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {}
+  const area = element('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  area.setSelectionRange(0, text.length);
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch {}
+  area.remove();
+  return copied;
+}
+async function copyLink(code, mode, node) {
   const link = shareLink(code, mode);
   const label = mode === 'join' ? 'Join' : 'Tonton';
+  if (await copyText(link)) {
+    const original = 'Salin link ' + label;
+    node.textContent = 'Link ' + label + ' tersalin ✓';
+    notice('Link ' + label + ' tersalin: ' + link);
+    setTimeout(() => { node.textContent = original; }, 2500);
+  } else {
+    notice('Salin link ' + label + ' ini: ' + link);
+  }
+}
+async function shareLinkSheet(code, mode) {
+  const link = shareLink(code, mode);
   const text = mode === 'join'
     ? 'SONG LENG • Gabung ruang ' + code + ', isi nama lalu tekan Gabung.'
     : 'SONG LENG • Tonton pertandingan ruang ' + code + '.';
-  if (navigator.share) {
-    try {
-      await navigator.share({title:'SONG LENG', text, url:link});
-      return;
-    } catch (error) {
-      if (error?.name === 'AbortError') return;
-    }
-  }
   try {
-    await navigator.clipboard.writeText(link);
-    notice('Link ' + label + ' tersalin: ' + link);
-  } catch {
-    notice('Salin link ' + label + ' ini: ' + link);
+    await navigator.share({title:'SONG LENG', text, url:link});
+  } catch (error) {
+    if (error?.name !== 'AbortError') notice('Bagikan link ini: ' + link);
   }
 }
 function sharePanel(code) {
@@ -62,8 +85,11 @@ function sharePanel(code) {
     const row = element('div', null, 'share-row');
     const link = element('a', shareLink(code, mode));
     link.href = shareLink(code, mode);
-    row.append(link, button('Salin link ' + (mode === 'join' ? 'Join' : 'Tonton'),
-      () => shareOrCopy(code, mode)));
+    const label = mode === 'join' ? 'Join' : 'Tonton';
+    const copy = button('Salin link ' + label, () => copyLink(code, mode, copy));
+    row.append(link, copy);
+    if (navigator.share) row.append(button('Bagikan ' + label,
+      () => shareLinkSheet(code, mode)));
     panel.append(row);
   }
   return panel;
