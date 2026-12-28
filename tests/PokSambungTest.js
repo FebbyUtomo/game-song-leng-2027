@@ -134,6 +134,23 @@ valid = matchesFor([joinLow, joinHigh], shotHand, new Set([0]), 0);
 assert.deepStrictEqual(valid, [joinLow], '2♦ saja tetap bisa menyambung');
 valid = matchesFor([joinLow, joinHigh], shotHand, new Set([1]), 0);
 assert.deepStrictEqual(valid, [joinHigh], 'K♦ saja tetap bisa menyambung');
+// Prioritas Pok (BangBoss 28 Des 2026 13:55 WIB): 5♠=4 tunggal yang
+// bisa masuk Pok 5 sekaligus menyambung seri hanya ditawari langkah
+// Pok oleh server, jadi dialog pilihan tidak muncul; walau seri yang
+// terketuk, pilihan terarah ke Pok. Ditemani 4♠=3, sambung seri
+// 4♠+5♠ ditawarkan lagi.
+const pokPriorityHand = [4, 3, 40];
+const pokJoin = {cards: [4], target: 5, label: '5♠  5♥  5♣  5♠'};
+valid = matchesFor([pokJoin], pokPriorityHand, new Set([0]), 4);
+assert.deepStrictEqual(valid, [pokJoin], '5♠ tunggal auto masuk Pok, bukan sambung seri');
+text = guidanceFor({valid, targetGroup: 4, selectedCount: 1, opened: true});
+assert(text.includes('Sambung ke kelompok 6'), text);
+const pairJoin = {cards: [3, 4], target: 4,
+  label: '4♠  5♠  6♠  7♠  8♠  9♠  ★10♠  J♠'};
+valid = matchesFor([pokJoin, pairJoin], pokPriorityHand, new Set([0, 1]), 4);
+assert.deepStrictEqual(valid, [pairJoin], '4♠+5♠ boleh sambung seri');
+text = guidanceFor({valid, targetGroup: 4, selectedCount: 2, opened: true});
+assert(text.startsWith('Sambung kelompok 5'), text);
 // Rekap per ronde = tabel sungguhan (BangBoss 28 Des 2026): baris per
 // pemain urut peringkat total, kolom Ronde 1..total ronde + Total,
 // ronde belum dimainkan bertanda —.
@@ -160,4 +177,4 @@ assert.strictEqual(nextFirstPlayer([[-5, 20, 100, 30, 0]]), 2, 'plus terbesar');
 assert.strictEqual(nextFirstPlayer([[50, 50, 10, 50, 0]]), 0, 'seri: kursi 0 mempertahankan');
 assert.strictEqual(nextFirstPlayer([[-33, -26, -60, -38, -67], [50, 10, 50, 0, -5]]), 2,
   'seri berantai dari penurun pertama ronde sebelumnya');
-console.log('Pok, pok joker, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, dan penurun pertama PvP lulus.');
+console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, dan penurun pertama PvP lulus.');

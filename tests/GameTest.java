@@ -523,6 +523,63 @@ public class GameTest {
     }
 
 
+    // BangBoss 28 Des 2026 13:55 WIB, screenshot dialog "Pilih posisi
+    // joker": 5♠ tunggal ditawari sambung seri kelompok 5
+    // (6♠7♠8♠9♠★10♠J♠) atau masuk Pok kelompok 6 (5♠5♥5♣).
+    // "kartu 5 tidak bisa sambung kalo cuma 1, kecuali ada kartu 4
+    // dibawahnya, begitu juga kalo posisinya keatas. kalo hanya 1,
+    // kartu 5 nya auto masuk ke kartu Pok" + "1 kartu boleh, khusus
+    // kasus ini saja": sambung seri 1 kartu tetap boleh umumnya, tapi
+    // kartu tunggal yang bisa masuk Pok auto ke Pok.
+    private static void prioritasPok() {
+        // Screenshot persis: seri 6♠..J♠ (★10♠), Pok 5, tangan 5♠.
+        Game shot = onTable(true, Arrays.asList(5, 6, 7, 8, 9, 10), 4, 40);
+        shot.table.get(0).jokers.put(9, JOKER);
+        shot.table.add(new Group(Arrays.asList(4, 17, 30), false, -1));
+        List<Move> single = new ArrayList<>();
+        for (Move m : shot.moves())
+            if (m.cards.equals(Collections.singletonList(4))) single.add(m);
+        check(single.size() == 1 && single.get(0).target == 1
+                && single.get(0).extended.faces.equals(Arrays.asList(4, 17, 30, 4)));
+        // Ditemani 4♠ di bawahnya: sambung seri 4♠+5♠ ditawarkan lagi.
+        Game pair = onTable(true, Arrays.asList(5, 6, 7, 8, 9, 10), 3, 4, 40);
+        pair.table.get(0).jokers.put(9, JOKER);
+        pair.table.add(new Group(Arrays.asList(4, 17, 30), false, -1));
+        Move below = extension(pair, Arrays.asList(3, 4));
+        check(below != null && below.target == 0
+                && below.extended.faces.equals(Arrays.asList(3, 4, 5, 6, 7, 8, 9, 10)));
+        // Posisi ke atas: seri berakhir 4♠, Pok 5 di meja. 5♠ tunggal
+        // auto Pok; 5♠+6♠ urutan ke atas boleh sambung seri.
+        Game up = onTable(true, Arrays.asList(1, 2, 3), 4, 5, 40);
+        up.table.add(new Group(Arrays.asList(4, 17, 30), false, -1));
+        check(up.moves().stream().noneMatch(m -> m.target == 0
+                && m.cards.equals(Collections.singletonList(4))));
+        check(up.moves().stream().anyMatch(m -> m.target == 1
+                && m.cards.equals(Collections.singletonList(4))));
+        Move above = extension(up, Arrays.asList(4, 5));
+        check(above != null && above.target == 0
+                && above.extended.faces.equals(Arrays.asList(1, 2, 3, 4, 5)));
+        // Tanpa Pok 5 di meja, 5♠ tunggal tetap boleh sambung seri.
+        Game noPok = onTable(true, Arrays.asList(5, 6, 7, 8, 9, 10), 4, 40);
+        noPok.table.get(0).jokers.put(9, JOKER);
+        Move lone = extension(noPok, Collections.singletonList(4));
+        check(lone != null && lone.target == 0
+                && lone.extended.faces.equals(Arrays.asList(4, 5, 6, 7, 8, 9, 10)));
+        // Joker tunggal analog: ada Pok di meja -> auto Pok, pilihan
+        // matikan seri tidak ditawarkan; tanpa Pok, matikan tetap ada.
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            Game wild = onTable(true, Arrays.asList(4, 5, 6), joker, 40);
+            wild.table.add(new Group(Arrays.asList(8, 21, 34), false, -1));
+            check(wild.moves().stream().noneMatch(m -> m.target == 0
+                    && m.cards.equals(Collections.singletonList(joker))));
+            check(wild.moves().stream().anyMatch(m -> m.target == 1
+                    && m.cards.equals(Collections.singletonList(joker))));
+            Game wildNoPok = onTable(true, Arrays.asList(4, 5, 6), joker, 40);
+            check(wildNoPok.moves().stream().filter(m -> m.target == 0
+                    && m.cards.equals(Collections.singletonList(joker))).count() == 2);
+        }
+    }
+
     // BangBoss 28 Des 2026 13:36-13:37 WIB, screenshot kelompok 1 =
     // 2♦..A♦: "untuk deck 1 itu sudah penuh, harusnya di flip tutup
     // kartunya" + "Sudah terkunci, tidak bisa disambung" + "penuh itu
@@ -812,6 +869,7 @@ public class GameTest {
         asSekopJoker();
         pokJoker();
         matikanKartu();
+        prioritasPok();
         seriPenuh();
         penurunPertamaPvp();
         scoring();

@@ -442,6 +442,24 @@ final class Game implements Serializable {
                     options.add(new Move(i, extended, Collections.singletonList(card)));
                 }
             }
+            // Pok priority (BangBoss, 28 Dec 2026 13:55 WIB): a single
+            // card that can join a pok already on the table AND extend a
+            // run goes to the pok automatically — the one-card run
+            // extension is not offered, so no choice dialog appears.
+            // Example: 5♠ alone with a pok 5♠5♥5♣ on the table enters
+            // the pok; it may only sambung the run together with its
+            // sequence partner (4♠+5♠ below, or 5♠+6♠ above). A lone
+            // card with no matching pok may still extend a run, and a
+            // lone joker follows the same priority over matikan kartu.
+            Set<Integer> pokCards = new HashSet<>();
+            for (Move move : options) {
+                if (move.target >= 0 && !table.get(move.target).run
+                        && move.cards.size() == 1) pokCards.add(move.cards.get(0));
+            }
+            if (!pokCards.isEmpty()) {
+                options.removeIf(move -> move.target >= 0 && table.get(move.target).run
+                        && move.cards.size() == 1 && pokCards.contains(move.cards.get(0)));
+            }
         }
         return options;
     }
