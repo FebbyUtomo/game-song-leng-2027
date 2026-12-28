@@ -21,7 +21,7 @@ const recapTable = extract('recapTable');
 const nextFirstPlayer = extract('nextFirstPlayer');
 const subsetMoveFor = extract('subsetMoveFor');
 const groupLabel = extract('groupLabel');
-const playableIndexes = extract('playableIndexes');
+const handCardState = extract('handCardState');
 const faceOf = extract('faceOf');
 const isPrintedJoker = extract('isPrintedJoker');
 const jokerName = extract('jokerName');
@@ -234,17 +234,23 @@ const jokerChoices = [
 text = guidanceFor({valid: jokerChoices, targetGroup: -1, selectedCount: 1, opened: true});
 assert(text.startsWith('4 pilihan:') && text.includes('Kelompok 1') && text.includes('★4♥')
   && text.includes('Kelompok 3') && text.includes('Tekan Sambung untuk memilih'), text);
-// Paket 1 visual: chip kelompok dan penanda kartu bisa dimainkan
-// berasal dari generator langkah, bukan karangan tampilan.
+// Paket 1 visual: chip kelompok. Warna kartu tangan normal terang
+// semua; hanya mode Petunjuk yang meredupkan kartu non-saran
+// (BangBoss, 28 Des 2026 14:53 WIB).
 assert.strictEqual(groupLabel('5♥  6♥  7♥', true, null), 'SERI ♥');
 assert.strictEqual(groupLabel('7♠  7♥  ★', false, null), 'POK 7');
 assert.strictEqual(groupLabel(fullHigh, true, stackInfo(fullHigh, true)),
   '★ PENUH ×13 · 2♦–A♦');
-assert.deepStrictEqual(
-  [...playableIndexes([{cards: [6, 19, 52]}, {cards: [40]}], [6, 6, 19, 40, 3])].sort(),
-  [0, 1, 2, 3], 'kartu dalam langkah sah ditandai, duplikat ikut, sisanya redup');
-assert.strictEqual(playableIndexes([], [6, 19]).size, 0);
-assert.strictEqual(playableIndexes(null, [6, 19]).size, 0);
+assert.strictEqual(handCardState(0, new Set(), false), '',
+  'normal: kartu tidak terpilih tetap terang');
+assert.strictEqual(handCardState(0, new Set([0]), false), 'selected',
+  'normal: kartu terpilih naik + glow emas');
+assert.strictEqual(handCardState(1, new Set([0]), false), '',
+  'normal: kartu lain tidak redup walau ada pilihan');
+assert.strictEqual(handCardState(0, new Set([0, 1, 2]), true), 'selected',
+  'Petunjuk: kartu saran menyala');
+assert.strictEqual(handCardState(3, new Set([0, 1, 2]), true), 'dim',
+  'Petunjuk: kartu non-saran redup');
 
 
 // Joker cetak bergambar (BangBoss, 28 Des 2026 14:24 WIB): 52 = JOKER

@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     private ScrollView tableView;
     private List<Move> options;
     private boolean rankOrder;
+    private boolean hintMode;
     private final Set<String> peekedStacks = new HashSet<>();
     private int target = -1;
     private long soloStartedAt, soloFinishedAt;
@@ -113,6 +114,7 @@ public class MainActivity extends Activity {
             if (peeked != null) peekedStacks.addAll(peeked);
             lastExtension = state.getInt("extension", -1);
             selected.addAll(state.getIntegerArrayList("selected"));
+            hintMode = state.getBoolean("hintMode", false) && !selected.isEmpty();
             motion.restore(room != null && room.state != null ? room.state.game : game);
             target = state.getInt("target", -1);
         }
@@ -215,6 +217,7 @@ public class MainActivity extends Activity {
         out.putStringArrayList("peeked", new ArrayList<>(peekedStacks));
         out.putInt("extension", lastExtension);
         out.putIntegerArrayList("selected", new ArrayList<>(selected));
+        out.putBoolean("hintMode", hintMode);
         out.putInt("target", target);
         if (nameFields != null) out.putStringArray("draft", readNames());
         super.onSaveInstanceState(out);
@@ -451,6 +454,7 @@ public class MainActivity extends Activity {
     private void clear() {
         target = -1;
         selected.clear();
+        hintMode = false;
     }
 
     private void home() {
@@ -643,7 +647,7 @@ public class MainActivity extends Activity {
 
     private void rules() {
         new AlertDialog.Builder(this).setTitle("Cara bermain")
-            .setMessage("TUJUAN & GILIRAN\n• 5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.\n• Habiskan kartumu duluan untuk menang ronde.\n• Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.\n• Tidak ada langkah? Tekan Lewat dan tunggu hasil ronde.\n• Bila semua sudah lewat, sisa kartu paling sedikit menang. Sama berarti seri.\n\nPEMBAGIAN KARTU\n• Dua dek, 108 kartu. Delapan kartu disisihkan.\n• Ronde pertama: 19 kartu biasa + 1 joker per pemain.\n• Mulai ronde kedua, semua 108 kartu dikocok bersama.\n\nBUKA KELOMPOK BARU\n• Seri: 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 sekali turun.\n• As boleh di awal (A-2-3) atau akhir (Q-K-A), tidak di tengah.\n• Pok: 3–4 kartu sama angka, lambang harus berbeda.\n• Pok juga boleh 2 kartu sama angka berbeda lambang + 1 joker.\n• Seri baru boleh memakai maksimal satu joker.\n\nJOKER\n• Ada 6 kartu pengganti: 2 JOKER WARNA ★, 2 JOKER HITAM ☆, 2 As Sekop A♠★.\n• As hati, keriting, wajik adalah As biasa. Hanya As Sekop yang jadi joker.\n• Nilai joker tidak bergeser: 5-6-★ berarti joker = 7, berikutnya 8.\n• Matikan kartu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, berikutnya cuma 9♠.\n• Di bawah: ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.\n\nSAMBUNG\n• Ketuk kelompok di meja untuk menyambung.\n• Seri disambung maksimal 2 kartu, di satu ujung saja: atas atau bawah.\n• Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥. Tidak bisa dibagi dua ujung.\n• Sambung tidak dibatasi 5 kartu. Batas 5 hanya untuk open seri baru.\n• Pok disambung satu kartu senilai, termasuk kartu sama dari dek kedua.\n• Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok.\n• Kartu itu baru bisa menyambung seri bila ditemani pendampingnya, mis. 4♠+5♠.\n• Joker tunggal menampilkan semua pilihan seri dan Pok. Kamu yang memilih.\n\nSERI PENUH\n• Seri penuh = 2–As atau As–K, total 13 kartu.\n• Seri penuh terkunci, tidak bisa disambung lagi.\n• Tampil ter-flip jadi satu tumpukan ×13 beserta rentangnya.\n• Ketuk untuk mengintip, ketuk lagi untuk melipat.\n\nPOIN & MENANG\n• Kartu tersisa mengurangi poin: joker −50, A/J/Q/K −10, lainnya sesuai angka.\n• Habis dengan sambungan: LENG +50.\n• Habis dengan kelompok baru: SONG +100.\n• Semua 20 kartu habis pada giliran pertama: SONG awal +150.\n\nMAIN ONLINE\n• Ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya.\n• Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.\n• Hasil ronde bisa disimpan jadi gambar dan dibagikan.\n\nTEMA & SUARA\n• Empat tema meja bisa dipilih dan tersimpan di perangkat.\n• Tombol Suara/Senyap mengatur bunyi dan getar.\n\nPetunjuk memilihkan langkah. Ketuk kartu terpilih untuk membatalkan pilihan.")
+            .setMessage("TUJUAN & GILIRAN\n• 5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.\n• Habiskan kartumu duluan untuk menang ronde.\n• Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.\n• Tidak ada langkah? Tekan Lewat dan tunggu hasil ronde.\n• Bila semua sudah lewat, sisa kartu paling sedikit menang. Sama berarti seri.\n\nPEMBAGIAN KARTU\n• Dua dek, 108 kartu. Delapan kartu disisihkan.\n• Ronde pertama: 19 kartu biasa + 1 joker per pemain.\n• Mulai ronde kedua, semua 108 kartu dikocok bersama.\n\nBUKA KELOMPOK BARU\n• Seri: 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 sekali turun.\n• As boleh di awal (A-2-3) atau akhir (Q-K-A), tidak di tengah.\n• Pok: 3–4 kartu sama angka, lambang harus berbeda.\n• Pok juga boleh 2 kartu sama angka berbeda lambang + 1 joker.\n• Seri baru boleh memakai maksimal satu joker.\n\nJOKER\n• Ada 6 kartu pengganti: 2 JOKER WARNA ★, 2 JOKER HITAM ☆, 2 As Sekop A♠★.\n• As hati, keriting, wajik adalah As biasa. Hanya As Sekop yang jadi joker.\n• Nilai joker tidak bergeser: 5-6-★ berarti joker = 7, berikutnya 8.\n• Matikan kartu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, berikutnya cuma 9♠.\n• Di bawah: ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.\n\nSAMBUNG\n• Ketuk kelompok di meja untuk menyambung.\n• Seri disambung maksimal 2 kartu, di satu ujung saja: atas atau bawah.\n• Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥. Tidak bisa dibagi dua ujung.\n• Sambung tidak dibatasi 5 kartu. Batas 5 hanya untuk open seri baru.\n• Pok disambung satu kartu senilai, termasuk kartu sama dari dek kedua.\n• Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok.\n• Kartu itu baru bisa menyambung seri bila ditemani pendampingnya, mis. 4♠+5♠.\n• Joker tunggal menampilkan semua pilihan seri dan Pok. Kamu yang memilih.\n\nSERI PENUH\n• Seri penuh = 2–As atau As–K, total 13 kartu.\n• Seri penuh terkunci, tidak bisa disambung lagi.\n• Tampil ter-flip jadi satu tumpukan ×13 beserta rentangnya.\n• Ketuk untuk mengintip, ketuk lagi untuk melipat.\n\nPOIN & MENANG\n• Kartu tersisa mengurangi poin: joker −50, A/J/Q/K −10, lainnya sesuai angka.\n• Habis dengan sambungan: LENG +50.\n• Habis dengan kelompok baru: SONG +100.\n• Semua 20 kartu habis pada giliran pertama: SONG awal +150.\n\nMAIN ONLINE\n• Ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya.\n• Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.\n• Hasil ronde bisa disimpan jadi gambar dan dibagikan.\n\nTEMA & SUARA\n• Empat tema meja bisa dipilih dan tersimpan di perangkat.\n• Tombol Suara/Senyap mengatur bunyi dan getar.\n\nSemua kartu tangan tampil terang. Petunjuk memilihkan langkah: kartu sarannya menyala dan naik, kartu lain meredup selama mode Petunjuk. Ketuk kartu sendiri atau Batal untuk kembali normal.")
             .setPositiveButton("Mengerti", null).show();
     }
 
@@ -786,7 +790,8 @@ public class MainActivity extends Activity {
             rankOrder = !rankOrder;
             render();
         });
-        button(controls, "Batal", false, .7f, selected.isEmpty() && target < 0 ? null : () -> {
+        button(controls, "Batal", false, .7f,
+                selected.isEmpty() && target < 0 && !hintMode ? null : () -> {
             clear();
             render();
         });
@@ -831,6 +836,7 @@ public class MainActivity extends Activity {
     }
 
     private void play(Move choice) {
+        hintMode = false;
         playSound(moveSound(choice));
         lastOwnMoveAt = System.currentTimeMillis();
         if (room != null) {
@@ -954,6 +960,7 @@ public class MainActivity extends Activity {
                 render();
             });
             else if (mine && game.opened[me()]) line.setOnClickListener(v -> {
+                hintMode = false;
                 target = target == index ? -1 : index;
                 render();
             });
@@ -967,7 +974,7 @@ public class MainActivity extends Activity {
         if (focus < 0) scroll.post(() -> scroll.scrollTo(0, previousScroll));
     }
 
-    private TextView handCard(int c, boolean chosen, boolean playable, boolean mine) {
+    private TextView handCard(int c, boolean chosen) {
         // Printed jokers carry a real joker picture: JOKER WARNA (52)
         // coloured, JOKER HITAM (54) black. A♠★ keeps its ace face.
         boolean printed = isPrintedJoker(c);
@@ -1004,19 +1011,11 @@ public class MainActivity extends Activity {
         layers.setLayerInset(1, 0, 0, 0, dp(2));
         card.setBackground(layers);
         card.setElevation(dp(chosen ? 7 : 2));
-        if (mine && !options.isEmpty() && !chosen && !playable) card.setAlpha(.55f);
-        if (mine && playable && !chosen && motionEnabled()) {
-            // Gentle pulse on cards the move generator says can play.
-            for (String axis : new String[]{"scaleX", "scaleY"}) {
-                ObjectAnimator pulse = ObjectAnimator.ofFloat(card, axis, 1f, 1.045f);
-                pulse.setDuration(800);
-                pulse.setRepeatMode(ValueAnimator.REVERSE);
-                pulse.setRepeatCount(ValueAnimator.INFINITE);
-                pulse.start();
-            }
-        }
+        // Normal hand: every card stays bright. Only Petunjuk mode dims
+        // the cards it did not suggest (BangBoss, 28 Dec 2026 14:53 WIB).
+        if (hintMode && !chosen) card.setAlpha(.55f);
         card.setContentDescription((printed ? (c == JOKER_BLACK ? "JOKER HITAM" : "JOKER WARNA") : face(c))
-                + (chosen ? " dipilih" : playable ? " bisa dimainkan" : ""));
+                + (chosen ? hintMode ? " disarankan Petunjuk" : " dipilih" : ""));
         return card;
     }
 
@@ -1033,13 +1032,11 @@ public class MainActivity extends Activity {
             LinearLayout bar = row(compact ? 66 : landscape ? 74 : 84);
             bar.setClipChildren(false);
             bar.setWeightSum(columns);
-            java.util.Set<Integer> playableValues = new HashSet<>();
-            for (Move move : options) playableValues.addAll(move.cards);
             for (int j = start; j < Math.min(cards.size(), start + columns); j++) {
                 int index = order.get(j);
-                TextView card = handCard(cards.get(index), selected.contains(index),
-                        playableValues.contains(cards.get(index)), mine);
+                TextView card = handCard(cards.get(index), selected.contains(index));
                 if (mine) card.setOnClickListener(v -> {
+                    hintMode = false;
                     if (!selected.remove((Integer) index)) selected.add(index);
                     if (selected.isEmpty() || selected.size() >= 3) target = -1;
                     render();
@@ -1081,6 +1078,7 @@ public class MainActivity extends Activity {
                 }
             }
         }
+        hintMode = true;
         render();
     }
 

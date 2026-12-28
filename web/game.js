@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let table, busy, timer, target = -1, selected = new Set(), byRank = false;
+let hintMode = false;
 let chatDraft = '', chatFocused = false, peeked = new Set();
 let currentTheme = 'nusantara', soundMuted = false, audioContext = null;
 let pendingMoveKind = '', pendingFlyCards = [], enteringGroups = new Set();
@@ -471,14 +472,13 @@ function groupLabel(group, isRun, stack) {
   return isRun ? 'SERI ' + plain[0].slice(-1)
     : 'POK ' + plain[0].slice(0, -1);
 }
-// Hand indexes that appear in at least one legal move from the move
-// generator; duplicates share the mark since the cards are identical.
-function playableIndexes(moves, hand) {
-  const values = new Set();
-  for (const move of moves || []) for (const card of move.cards) values.add(card);
-  const indexes = new Set();
-  hand.forEach((value, i) => { if (values.has(value)) indexes.add(i); });
-  return indexes;
+// Hand colour is normal for every card. Only Petunjuk mode dims the
+// cards it did not suggest; selected cards keep the raised gold glow.
+// (BangBoss, 28 Dec 2026 14:53 WIB: dark "unplayable" cards looked
+// dead, so colour changes only after the player asks for Petunjuk.)
+function handCardState(index, selectedIndexes, hintActive) {
+  if (selectedIndexes.has(index)) return 'selected';
+  return hintActive ? 'dim' : '';
 }
 function board(t) {
   const heading = element('div', null, 'row');
@@ -517,6 +517,7 @@ function board(t) {
         return;
       }
       if (t.watching || !t.moves || !t.opened) return;
+      hintMode = false;
       target = target === i ? -1 : i;
       update();
     }, 'group' + (stack ? ' stack' : '') + (open ? ' peeked' : '')
@@ -644,16 +645,17 @@ function render() {
   const hand = element('div', null, 'hand');
   const cards = t.hand.map((value,i) => ({value,i}));
   if (byRank) cards.sort((a,b) => rank(a.value) - rank(b.value));
-  const playable = playableIndexes(t.moves, t.hand);
   for (const {value,i} of cards) {
     const face = faceOf(value);
     const printed = isPrintedJoker(value);
+    const state = handCardState(i, selected, hintMode);
     const card = button(printed ? '' : face.slice(0,-1), () => {
       if (!t.moves) return;
+      hintMode = false;
       if (selected.has(i)) selected.delete(i); else selected.add(i);
       if (!selected.size || selected.size >= 3) target = -1;
       update();
-    }, 'face ' + color(face) + (printed ? ' joker-face ' + (value === 54 ? 'joker-black' : 'joker-color') : '') + (t.moves?.length ? (playable.has(i) ? ' playable' : ' dim') : ''));
+    }, 'face ' + color(face) + (printed ? ' joker-face ' + (value === 54 ? 'joker-black' : 'joker-color') : '') + (state ? ' ' + state : ''));
     if (printed) card.append(jokerArt(value),
       element('span', 'JOKER' + (value === 54 ? '☆' : '★'), 'joker-word'));
     else card.append(element('span', face.slice(-1)));
@@ -665,8 +667,12 @@ function render() {
   if (t.moves?.length) {
     const play = button('Turunkan', choose, 'gold');
     play.id = 'play';
-    actions.append(button('Batal', () => { selected.clear(); target = -1; update(); }), button('Petunjuk', hint), play);
-  } else if (t.moves) actions.append(button('Lewat', () => send('play'), 'gold'));
+    actions.append(button('Batal', () => {
+      hintMode = false; selected.clear(); target = -1; update();
+    }), button('Petunjuk', hint), play);
+  } else if (t.moves) actions.append(button('Lewat', () => {
+    hintMode = false; send('play');
+  }, 'gold'));
   rack.append(line, guidance, hand, actions);
   $('desk').append(heading, players, felt, rack);
   if (t.code) $('desk').append(chatPanel(t), sharePanel(t.code));
@@ -679,6 +685,7 @@ function hint() {
   target = move.target;
   selected.clear();
   for (const card of move.cards) selected.add(table.hand.findIndex((v,i) => v === card && !selected.has(i)));
+  hintMode = true;
   update();
   revealTarget();
 }
@@ -789,6 +796,7 @@ function selectionKey() {
 function restoreSelection() {
   selected.clear();
   target = -1;
+  hintMode = false;
   const saved = storage('sessionStorage', 'selection');
   storage('sessionStorage', 'selection', '');
   if (!table.moves?.length || !saved) return;
@@ -800,19 +808,18 @@ function restoreSelection() {
   selected = new Set(data.cards);
   target = data.target;
   byRank = !!data.byRank;
+  hintMode = !!data.hintMode && selected.size > 0;
 }
 function update() {
   storage('sessionStorage', 'selection', JSON.stringify({
-    key:selectionKey(), cards:[...selected], target, byRank
+    key:selectionKey(), cards:[...selected], target, byRank, hintMode
   }));
-  const playable = playableIndexes(table.moves, table.hand);
   document.querySelectorAll('.face').forEach(node => {
     const index = Number(node.dataset.index);
-    const on = selected.has(index);
-    node.classList.toggle('selected', on);
-    node.classList.toggle('playable', !on && playable.has(index));
-    node.classList.toggle('dim', !on && !!table.moves?.length && !playable.has(index));
-    node.setAttribute('aria-pressed', on);
+    const state = handCardState(index, selected, hintMode);
+    node.classList.toggle('selected', state === 'selected');
+    node.classList.toggle('dim', state === 'dim');
+    node.setAttribute('aria-pressed', state === 'selected');
   });
   let text;
   if (!table.moves) text = 'Menunggu giliranmu…';
@@ -843,6 +850,7 @@ function update() {
 function choose() {
   const choices = [...new Map(matches().map(m => [m.target + ':' + m.label,m])).values()];
   function submit(move) {
+    hintMode = false;
     $('picker').close();
     pendingMoveKind = soundKindForMove(move);
     pendingFlyCards = [...document.querySelectorAll('.face.selected')].map(node => {

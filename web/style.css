@@ -207,8 +207,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* Paket 1 visual (mockup disetujui BangBoss 28 Des 2026): felt
    bergradasi + tekstur halus + vignette, avatar lawan, chip kelompok,
-   kartu krem bayangan lembut, terpilih glow emas, bisa dimainkan
-   berdenyut halus, yang tidak bisa redup. */
+   kartu krem bayangan lembut dan terpilih glow emas. Semua kartu
+   tangan terang normal; hanya mode Petunjuk yang meredupkan kartu
+   yang tidak disarankan (BangBoss, 28 Des 2026 14:53 WIB). */
 body{background:
   repeating-linear-gradient(45deg,#ffffff05 0 2px,transparent 2px 4px),
   radial-gradient(ellipse at 50% 32%,var(--body-a) 0%,var(--body-b) 55%,var(--body-c) 100%) fixed}
@@ -264,12 +265,7 @@ header strong{color:var(--accent-soft);font-family:Georgia,serif}
 .face.selected{transform:translateY(-10px);background:linear-gradient(160deg,#fff3cf,#ffdf91);
   box-shadow:0 0 0 2px var(--ring),0 9px 17px #0009,0 0 15px var(--ring)}
 .face.dim{opacity:.55;filter:saturate(.65)}
-.face.playable{animation:playable-pulse 1.6s ease-in-out infinite}
-@keyframes playable-pulse{
-  0%,100%{box-shadow:2px 3px 7px #00000073}
-  50%{box-shadow:0 0 0 2px var(--ring),0 0 13px var(--ring)}}
 @media(prefers-reduced-motion:reduce){
-  .face.playable{animation:none;box-shadow:0 0 0 2px var(--ring),2px 3px 7px #00000073}
   .face{transition:none}}
 @media(max-width:760px){
   .avatar{width:34px;height:34px;font-size:15px}

@@ -51,7 +51,7 @@ Server membatasi pembuatan ruang per IP koneksi langsung (5 per 60 detik, maksim
 
 ## Aturan
 
-Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. **Petunjuk** memilihkan langkah tanpa langsung memainkannya. **Urut** mengubah susunan antara jenis dan nilai.
+Ketuk kartu untuk memilih atau membatalkan, lalu **Turunkan**. Semua kartu tangan tampil terang normal. **Petunjuk** memilihkan langkah tanpa langsung memainkannya: kartu sarannya menyala dan naik, kartu lain meredup selama mode Petunjuk; ketuk kartu sendiri atau **Batal** untuk kembali normal. **Urut** mengubah susunan antara jenis dan nilai.
 
 Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https://www.pagat.com/rummy/joker_karo.html) dan [Nisura](https://nisura.blogspot.com/2012/12/cara-bermain-kartu-leng.html).
 
@@ -131,6 +131,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 
 - Empat tema meja bisa dipilih di lobby maupun di meja dan tersimpan di perangkat.
 - Tombol Suara/Senyap mengatur bunyi dan getar, pilihannya tersimpan.
+- Semua kartu tangan terang; hanya mode Petunjuk yang menyorot kartu saran dan meredupkan kartu lain.
 
 ## Membuat APK uji
 
