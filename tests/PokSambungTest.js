@@ -96,4 +96,20 @@ valid = matchesFor([join3], deadBelowHand, new Set([1]), 0);
 assert.deepStrictEqual(valid, [], '4♠ mati sesudah joker menempati posisinya');
 valid = matchesFor([join3], deadBelowHand, new Set([0]), 0);
 assert.deepStrictEqual(valid, [join3], '3♠ tetap bisa menyambung sesudah joker');
-console.log('Pok, pok joker, matikan kartu, sambung tanpa batas 5, open maksimal 5, dan flip tumpukan lulus.');
+// Sambung satu ujung (BangBoss 28 Des 2026 13:33 WIB): seri 3♦..Q♦,
+// tangan 2♦=40 dan K♦=51. Server hanya menawarkan 2♦ saja atau K♦
+// saja; memilih dua-duanya tidak menghasilkan langkah sambung.
+const shotHand = [40, 51, 26];
+const joinLow = {cards: [40], target: 0,
+  label: '2♦  3♦  4♦  5♦  6♦  7♦  8♦  9♦  10♦  J♦  Q♦'};
+const joinHigh = {cards: [51], target: 0,
+  label: '3♦  4♦  5♦  6♦  7♦  8♦  9♦  10♦  J♦  Q♦  K♦'};
+valid = matchesFor([joinLow, joinHigh], shotHand, new Set([0, 1]), 0);
+assert.deepStrictEqual(valid, [], '2♦+K♦ dibagi dua ujung tidak boleh jadi satu sambung');
+text = guidanceFor({valid, targetGroup: 0, selectedCount: 2, opened: true});
+assert(text.includes('satu ujung seri saja'), text);
+valid = matchesFor([joinLow, joinHigh], shotHand, new Set([0]), 0);
+assert.deepStrictEqual(valid, [joinLow], '2♦ saja tetap bisa menyambung');
+valid = matchesFor([joinLow, joinHigh], shotHand, new Set([1]), 0);
+assert.deepStrictEqual(valid, [joinHigh], 'K♦ saja tetap bisa menyambung');
+console.log('Pok, pok joker, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, dan flip tumpukan lulus.');

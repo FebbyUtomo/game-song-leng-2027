@@ -439,7 +439,7 @@ function guidanceFor(state) {
       'atau ketuk seri di meja untuk menyambung selebihnya.';
   if (targetGroup >= 0)
     return 'Kelompok ' + (targetGroup+1) + ' · Pilih kartu yang cocok untuk menyambung ' +
-      '(1–2 kartu di ujung seri, tanpa batas total lima).';
+      '(1–2 kartu urutan di satu ujung seri saja, tanpa batas total lima).';
   if (!opened) return 'Buka dengan 3–5 kartu berurutan satu lambang.';
   if (selectedCount === 1 || selectedCount === 2)
     return 'Kartu ini tidak bisa disambung ke kelompok mana pun. Pilih kartu lain, atau 3+ kartu untuk pok/seri baru.';

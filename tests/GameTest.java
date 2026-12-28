@@ -60,7 +60,7 @@ public class GameTest {
     private static void extensions() {
         List<Integer> middle = Arrays.asList(4, 5, 6);
         for (Game game : Arrays.asList(onTable(true, middle, 2, 3),
-                onTable(true, middle, 7, 8), onTable(true, middle, 3, 7),
+                onTable(true, middle, 7, 8),
                 onTable(true, Arrays.asList(22, 23, 24), 13, 25))) {
             Move best = hint(game.moves());
             check(best.target == 0 && best.cards.size() == 2);
@@ -72,6 +72,7 @@ public class GameTest {
                 check(row.get(i) % 13 == (row.get(i - 1) + 1) % 13);
         }
         for (Game invalid : Arrays.asList(onTable(true, middle, 7, 9),
+                onTable(true, middle, 3, 7),
                 onTable(true, middle, 7, 7), onTable(true, middle, 7, 21),
                 onTable(true, Arrays.asList(23, 24, 25), 13, 14)))
             for (Move m : invalid.moves()) check(m.target < 0 || m.cards.size() == 1);
@@ -198,10 +199,20 @@ public class GameTest {
             check(m.target >= 0 || !m.group.run || m.group.faces.size() <= MAX_OPEN_RUN);
         check(open6.guidance(Arrays.asList(1, 2, 3, 4, 5, 6), -1, open6.moves())
                 .contains("Open seri baru maksimal 5 kartu"));
-        // Seri penuh = ujung atas-bawah As: 2..K disambung As di kedua ujung
-        // menjadi A-2-...-K-A (14 kartu); sesudah itu tidak bisa disambung.
+        // Seri penuh = ujung atas-bawah As: 2..K menjadi A-2-...-K-A
+        // (14 kartu), tetapi As bawah dan As atas tidak bisa turun
+        // sekaligus dalam satu sambung; satu ujung per giliran.
         Game hampirPenuh = onTable(true,
                 Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 0, 0, 40);
+        Move satuAs = null;
+        for (Move m : hampirPenuh.moves()) {
+            check(m.target < 0 || m.extended.faces.size() <= 13);
+            if (m.target == 0 && m.extended.faces.size() == 13) satuAs = m;
+        }
+        check(satuAs != null && satuAs.cards.size() == 1);
+        hampirPenuh.play(satuAs);
+        hampirPenuh.turn = 0;
+        hampirPenuh.hands.set(0, new ArrayList<>(Arrays.asList(0, 40)));
         Move penuh = null;
         for (Move m : hampirPenuh.moves())
             if (m.target == 0 && m.extended.faces.size() == 14) penuh = m;
@@ -255,15 +266,47 @@ public class GameTest {
 
     // BangBoss 28 Des 2026 13:20 WIB: "dua2nya boleh atas dan bawah,
     // maksimal 2 kartu yg turun. begitu juga kalo ada JOKER, sambungan nya
-    // tetap nilai kartu setelahnya". Kartu sekop: 4=5♠, 5=6♠, 6=7♠, dst.
+    // tetap nilai kartu setelahnya", dikoreksi 13:33 WIB: "pilihannya
+    // cuma 1, kartu atas atau kartu bawah, tidak bisa dua2nya, kecuali
+    // 2 kartunya urutan". Jadi satu sambung hanya di satu ujung; dua
+    // kartu harus urutan berurutan di ujung yang sama.
+    // Kartu sekop: 4=5♠, 5=6♠, 6=7♠, dst.
     private static void sambungDuaUjungDanJoker() {
-        // (a) Sambung boleh ujung bawah, ujung atas, atau satu-satu di kedua
-        // ujung; dua kartu sekaligus di satu ujung juga boleh.
+        // (a) Sambung 1 kartu boleh ujung bawah atau ujung atas, tetapi
+        // 4♠+8♠ dibagi ke kedua ujung sekaligus tidak ditawarkan.
         Game dua = onTable(true, Arrays.asList(4, 5, 6), 3, 7, 40);
         check(extension(dua, Collections.singletonList(3)) != null);
         check(extension(dua, Collections.singletonList(7)) != null);
-        Move split = extension(dua, Arrays.asList(3, 7));
-        check(split != null && split.extended.faces.equals(Arrays.asList(3, 4, 5, 6, 7)));
+        check(extension(dua, Arrays.asList(3, 7)) == null);
+        check(dua.guidance(Arrays.asList(3, 7), 0, dua.moves())
+                .contains("satu ujung seri saja"));
+        // Screenshot BangBoss: seri 3♦..Q♦ (41..50), tangan 2♦=40 dan
+        // K♦=51. Pilihan cuma 2♦ saja atau K♦ saja, bukan dua-duanya.
+        Game shot = onTable(true,
+                Arrays.asList(41, 42, 43, 44, 45, 46, 47, 48, 49, 50), 40, 51, 26);
+        check(extension(shot, Arrays.asList(40, 51)) == null);
+        check(extension(shot, Collections.singletonList(40)) != null);
+        check(extension(shot, Collections.singletonList(51)) != null);
+        // Dua kartu urutan di ujung yang sama tetap sah, termasuk bila
+        // salah satunya joker: 8♠+JOKER(9♠) dan JOKER(8♠)+9♠ di atas
+        // 5♠-6♠-7♠; yang dilarang hanya membagi ke dua ujung.
+        for (int joker : new int[]{JOKER, WILD_ACE}) {
+            Game jokerAtas = onTable(true, Arrays.asList(4, 5, 6), 7, joker, 40);
+            Move urutAtas = extension(jokerAtas, Arrays.asList(7, joker));
+            check(urutAtas != null
+                    && urutAtas.extended.faces.equals(Arrays.asList(4, 5, 6, 7, 8))
+                    && urutAtas.extended.physical(8) == joker);
+            Game jokerDulu = onTable(true, Arrays.asList(4, 5, 6), 8, joker, 40);
+            Move urutDulu = extension(jokerDulu, Arrays.asList(8, joker));
+            check(urutDulu != null
+                    && urutDulu.extended.faces.equals(Arrays.asList(4, 5, 6, 7, 8))
+                    && urutDulu.extended.physical(7) == joker
+                    && urutDulu.extended.physical(8) == 8);
+            Game jokerBawah = onTable(true, Arrays.asList(4, 5, 6), 3, joker, 40);
+            check(jokerBawah.moves().stream().noneMatch(m -> m.target == 0
+                    && m.cards.equals(Arrays.asList(3, joker))
+                    && m.extended.faces.equals(Arrays.asList(3, 4, 5, 6, 7))));
+        }
         Game bawah2 = onTable(true, Arrays.asList(4, 5, 6), 2, 3, 40);
         check(extension(bawah2, Arrays.asList(2, 3)).extended.faces
                 .equals(Arrays.asList(2, 3, 4, 5, 6)));
@@ -333,14 +376,17 @@ public class GameTest {
                     && lanjutBawah.extended.faces.equals(Arrays.asList(2, 3, 4, 5, 6))
                     && lanjutBawah.extended.physical(4) == joker);
 
-            // (c) Joker di tengah: 5♠-★(6♠)-7♠ tetap di tengah sesudah
-            // disambung kedua ujung sekaligus.
+            // (c) Joker di tengah: 5♠-★(6♠)-7♠ tetap di tengah; sambung
+            // 1 kartu di salah satu ujung boleh, tetapi 4♠+8♠ dibagi ke
+            // kedua ujung sekaligus tidak ditawarkan.
             Game tengah = onTableJoker(Arrays.asList(4, 5, 6), 5, joker, 3, 7, 40);
             check(tengah.table.get(0).accepts(3) && tengah.table.get(0).accepts(7)
                     && !tengah.table.get(0).accepts(2) && !tengah.table.get(0).accepts(8));
-            Move kedua = extension(tengah, Arrays.asList(3, 7));
-            check(kedua != null && kedua.extended.faces.equals(Arrays.asList(3, 4, 5, 6, 7))
-                    && kedua.extended.physical(5) == joker);
+            check(extension(tengah, Arrays.asList(3, 7)) == null);
+            Move satuUjung = extension(tengah, Collections.singletonList(7));
+            check(satuUjung != null
+                    && satuUjung.extended.faces.equals(Arrays.asList(4, 5, 6, 7))
+                    && satuUjung.extended.physical(5) == joker);
         }
     }
 

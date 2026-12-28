@@ -186,7 +186,10 @@ final class Game implements Serializable {
             int start = faces.get(0) % 13;
             int suit = faces.get(0) - start;
             for (int count = 1; count <= 2 && faces.size() + count <= MAX_RUN_LENGTH; count++) {
-                for (int below = 0; below <= count; below++) {
+                // BangBoss 28 Dec 2026: a sambung goes to ONE end only.
+                // Two cards must be a sequence at the same end (all below
+                // or all above); one below + one above is not a move.
+                for (int below = 0; below <= count; below += count) {
                     int low = start - below, high = low + faces.size() + count - 1;
                     if (low < 0 || high > 13) continue;
                     List<Integer> row = new ArrayList<>();
@@ -424,7 +427,7 @@ final class Game implements Serializable {
             if (cards.size() > 1 && !group.run) return "Sambung satu kartu senilai saja.";
             if (cards.size() > 1 && !expandedExtensions) return "Meja versi lama: sambung satu kartu saja.";
             if (cards.size() > 2) return "Sambung maksimal dua kartu sekali giliran. Turunkan seri baru (maksimal 5 kartu) untuk tiga kartu atau lebih.";
-            if (cards.size() == 2) return "Pilih dua kartu satu lambang tanpa celah di ujung seri.";
+            if (cards.size() == 2) return "Pilih dua kartu urutan satu lambang di satu ujung seri saja: atas atau bawah, tidak bisa dibagi dua ujung.";
             return "No. " + (target + 1) + " · " + group.extensionGuide(hands.get(turn), expandedExtensions);
         }
         if (expandedExtensions && cards.size() > MAX_OPEN_RUN)
