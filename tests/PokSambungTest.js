@@ -206,15 +206,21 @@ assert(text.startsWith('Pok bisa turun: pilih 7♠') && text.includes('lepas kar
 text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 5, opened: true, subset: text});
 assert(text.startsWith('Pok bisa turun'), text);
 assert.strictEqual(subsetMoveFor(pokSubsetMoves, [6, 32, 52]), '');
-// Aturan Pok baru 29 Des 23:08 WIB: 3-5 kartu angka sama sekali
-// turun, lambang boleh dobel. 2♠ 2♠ 2♥ (screenshot 23:05) sah,
-// jadi panduan tidak menyalahkan apa pun; alasan gagal yang benar
-// hanya kurang dari 3, lebih dari 5, atau joker lebih dari satu.
+// Aturan Pok baru 29 Des 23:08 + 23:13 WIB: 3-5 kartu sekali turun,
+// lambang boleh dobel, joker bebas berapa saja. 2♠ 2♠ 2♥
+// (screenshot 23:05) sah; alasan gagal yang benar hanya kurang
+// dari 3 atau lebih dari 5 kartu.
 assert.strictEqual(pokGuide([1, 1, 14]), '');
 assert(pokGuide([1, 1]).includes('perlu minimal 3 kartu'));
 assert(pokGuide([1, 1, 14, 14, 27, 40]).includes('maksimal 5 kartu sekali turun'));
-assert(pokGuide([1, 14, 52, 53]).includes('maksimal satu joker'));
+assert.strictEqual(pokGuide([1, 14, 52, 53]), '', '2 kartu + 2 joker sah');
+assert.strictEqual(pokGuide([1, 1, 52, 54, 53]), '', '2-2-Joker-Joker-Joker sah');
+assert.strictEqual(pokGuide([1, 52, 52, 54, 53]), '', '2 + 4 joker sah');
+assert.strictEqual(pokGuide([52, 54, 53]), '', 'Pok semua joker sah');
+assert(pokGuide([1, 1, 14, 52, 54, 53]).includes('maksimal 5 kartu sekali turun'));
 assert.strictEqual(pokGuide([1, 14, 27]), '');
+assert.strictEqual(groupLabel('JOKER★  JOKER☆  A♠★', false, null), 'POK ★');
+assert.strictEqual(groupLabel('2♠  JOKER★  JOKER☆', false, null), 'POK 2');
 text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 2,
   opened: true, pok: pokGuide([1, 1])});
 assert(text.includes('perlu minimal 3 kartu'), text);

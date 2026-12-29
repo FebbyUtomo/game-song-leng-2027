@@ -506,8 +506,8 @@ function jokerArt(value) {
 function groupLabel(group, isRun, stack) {
   if (stack) return '★ PENUH ×' + stack.count + ' · ' + stack.range;
   const faces = group.split(/\s+/).filter(Boolean);
-  const plain = faces.map(f => f.replace(/[★☆]/, '')).filter(f => f.length > 1 && !f.startsWith('JOKER'));
-  if (!plain.length) return 'JOKER';
+  const plain = faces.filter(f => !/[★☆]/.test(f) && !f.startsWith('JOKER'));
+  if (!plain.length) return isRun ? 'JOKER' : 'POK ★';
   return isRun ? 'SERI ' + plain[0].slice(-1)
     : 'POK ' + plain[0].slice(0, -1);
 }
@@ -797,26 +797,21 @@ function subsetMoveFor(moves, selectedCards) {
     + ' bisa: lepas kartu lain yang terpilih, sisakan yang cocok.';
 }
 // Why a same-rank selection is not a pok (BangBoss, 29 Dec 2026
-// 23:08 WIB): pok is 3-5 same-rank cards at once, suits may repeat
-// (2♠+2♠+2♥ is legal), at most one joker in a new pok. Name the
-// real reason instead of leaving the player guessing.
+// 23:08 + 23:13 WIB): pok is 3-5 cards at once, suits may repeat
+// (2♠+2♠+2♥ is legal) and jokers are unlimited inside a pok
+// (2+2+3 joker, 1 card + 4 joker, even all-joker). Only fewer
+// than 3 or more than 5 cards is blamed.
 function pokGuide(selectedCards) {
   const cards = selectedCards || [];
   const plain = cards.filter(c => c < 52);
-  const wild = cards.length - plain.length;
-  if (!plain.length) return '';
-  const rank = plain[0] % 13;
-  if (plain.some(c => c % 13 !== rank)) return '';
-  const rankLabel = faceOf(plain[0]).slice(0, -1);
+  if (plain.length && plain.some(c => c % 13 !== plain[0] % 13)) return '';
+  const rankLabel = plain.length ? faceOf(plain[0]).slice(0, -1) + ' ' : '';
   if (cards.length > 5)
-    return 'Pok ' + rankLabel + ' maksimal 5 kartu sekali turun. '
+    return 'Pok ' + rankLabel + 'maksimal 5 kartu sekali turun. '
       + 'Pilih 3–5 kartu saja, sisanya isi Pok di meja maksimal 2 kartu per giliran.';
-  if (wild > 1)
-    return 'Pok baru maksimal satu joker. Pilih 3–5 kartu angka '
-      + rankLabel + ' dengan paling banyak satu joker.';
   if (cards.length < 3)
-    return 'Pok ' + rankLabel + ' perlu minimal 3 kartu angka sama sekali turun'
-      + (wild === 1 ? ' (joker sudah dihitung satu).' : ', atau 2 kartu + 1 joker.');
+    return 'Pok ' + rankLabel + 'perlu minimal 3 kartu sekali turun. '
+      + 'Joker bebas berapa saja, mis. 2 kartu + 1 joker atau 1 kartu + 2 joker.';
   return '';
 }
 function guidanceFor(state) {

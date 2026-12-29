@@ -76,7 +76,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 - **Seri:** 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 kartu sekali turun.
 - As bisa rendah atau tinggi (A-2-3 atau Q-K-A), bukan K–A–2 dan tidak di tengah.
 - **Pok:** 3–5 kartu sama angka sekali turun, lambang boleh dobel (mis. 2♠ 2♠ 2♥ sah). Maksimal 5 sekali turun.
-- Pok juga boleh memakai maksimal satu joker ★/A♠★, mis. 2 kartu sama angka + 1 joker.
+- Joker di Pok bebas berapa saja ★/☆/A♠★, total kelompok tetap 3–5 kartu sekali turun: 2+2+3 joker sah, 1 kartu + 4 joker sah, Pok semua joker (3–5) juga sah. Pok semua joker tidak punya angka, jadi hanya bisa diisi joker.
 - Boleh membuka Pok baru angka sama terpisah walau Pok angka itu sudah ada di meja, jadi bisa ada dua Pok angka sama berdampingan.
 - Seri baru boleh memakai maksimal satu joker. Tanda ★ menunjukkan posisi tetap joker.
 
@@ -96,7 +96,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 - **Seri:** maksimal 2 kartu satu lambang tanpa celah, di satu ujung saja: atas atau bawah.
 - Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥ di atas 5♥–6♥–7♥. Tidak bisa 4♥ dan 8♥ sekaligus.
 - Sambung tidak dibatasi 5 kartu; seri boleh terus memanjang sampai penuh. Batas 5 hanya untuk open seri baru.
-- **Pok:** isi dengan 1–2 kartu angka sama per satu kali turun (joker ikut mewakili angka itu), termasuk kartu identik dari dek kedua. Contoh: 7♥+7♥ bisa diisi ke Pok 7 yang sudah turun. Tidak ada batas total Pok selain kartu yang tersedia.
+- **Pok:** isi dengan 1–2 kartu angka sama per satu kali turun (joker ikut mewakili angka itu, boleh dua joker sekaligus), termasuk kartu identik dari dek kedua. Contoh: 7♥+7♥ bisa diisi ke Pok 7 yang sudah turun. Tidak ada batas total Pok selain kartu yang tersedia.
 - Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok, tidak ditawari pilihan.
 - Kartu itu baru bisa menyambung seri bila ditemani kartu urutan pendampingnya, mis. 4♠+5♠ di bawah seri yang mulai 6♠ atau 5♠+6♠ di atas seri yang berakhir 4♠.
 - Tanpa Pok senilai di meja, sambung seri satu kartu tetap boleh.
