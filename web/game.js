@@ -547,7 +547,8 @@ function board(t) {
     const open = peeked.has(key);
     const row = button('', () => {
       if (stack) {
-        // A stacked run is full and locked (2..Ace or Ace..K): tapping
+        // A stacked run is full and locked (2..Ace or Ace..K; spades
+        // 2..K): tapping
         // it peeks at the pile; tapping again folds it back. It can no
         // longer be sambung, so it is not selected as a target.
         if (open) peeked.delete(key); else peeked.add(key);
@@ -814,8 +815,22 @@ function pokGuide(selectedCards) {
       + 'Joker bebas berapa saja, mis. 2 kartu + 1 joker atau 1 kartu + 2 joker.';
   return '';
 }
+// One plain card plus jokers (5★★) is not a run (BangBoss, 29 Dec
+// 2026 23:48 WIB): a new run needs at least two plain anchor cards,
+// so that selection falls to a Pok of the plain card's rank.
+function anchorGuide(selectedCards) {
+  const cards = selectedCards || [];
+  const plain = cards.filter(c => c < 52);
+  if (cards.length < 3 || plain.length !== 1) return '';
+  return 'Seri butuh minimal 2 kartu biasa berjangkar, jadi '
+    + faceOf(plain[0]) + ' + joker jatuhnya Pok '
+    + faceOf(plain[0]).slice(0, -1) + '.';
+}
 function guidanceFor(state) {
-  const {valid, targetGroup, selectedCount, opened, subset, pok} = state;
+  const {valid, targetGroup, selectedCount, opened, subset, pok, anchor} = state;
+  if (valid.length && anchor && valid.every(m => m.target < 0 && m.kind === 'pok'))
+    return anchor + ' Siap: ' + valid[0].label;
+  if (!valid.length && anchor && !subset) return anchor;
   if (!valid.length && subset) return subset;
   if (!valid.length && pok) return pok;
   const extensions = [...new Set(valid.filter(m => m.target >= 0).map(m => m.target))];
@@ -849,7 +864,9 @@ function guidanceFor(state) {
 }
 // Only a full run flips into one stacked card: exactly 2..Ace or
 // Ace..K, thirteen ranks ("penuh itu 2 - As , atau As - K", BangBoss
-// 28 Dec 2026). It is locked and cannot be extended at either end.
+// 28 Dec 2026); spades 2..K, twelve ranks, because the Ace of Spades
+// is a joker and never part of a spade run (29 Dec 2026 23:48 WIB).
+// It is locked and cannot be extended at either end.
 // A run that is not full yet stays open with every card visible,
 // however long it grows. A joker completing the thirteenth rank keeps
 // its star in the range, e.g. 2♦–★A♦ or ★2♦–A♦.
@@ -857,9 +874,12 @@ function stackInfo(label, isRun) {
   const faces = label.split(/\s+/).filter(Boolean);
   const rank = face => face.replace(/[★☆]/, '').slice(0, -1);
   const first = rank(faces[0] || ''), last = rank(faces[faces.length-1] || '');
-  if (!isRun || faces.length !== 13
-      || !((first === '2' && last === 'A') || (first === 'A' && last === 'K')))
-    return null;
+  const suit = (faces[faces.length-1] || '').slice(-1);
+  const full = suit === '♠'
+    ? faces.length === 12 && first === '2' && last === 'K'
+    : faces.length === 13
+      && ((first === '2' && last === 'A') || (first === 'A' && last === 'K'));
+  if (!isRun || !full) return null;
   return {faces, count: faces.length, range: faces[0] + '–' + faces[faces.length-1],
     top: faces[faces.length-1]};
 }
@@ -902,7 +922,9 @@ function update() {
   if (!table.moves) text = 'Menunggu giliranmu…';
   else if (!table.moves.length) {
     const pok = pokGuide([...selected].map(i => table.hand[i]));
-    text = pok ? pok + ' ' + passMessage(table) : passMessage(table);
+    const anchor = anchorGuide([...selected].map(i => table.hand[i]));
+    text = (anchor || pok) ? (anchor || pok) + ' ' + passMessage(table)
+      : passMessage(table);
   }
   else {
     const valid = matches();
@@ -923,7 +945,8 @@ function update() {
       subset: valid.length ? '' : subsetMoveFor(table.moves,
         [...selected].map(i => table.hand[i])),
       pok: valid.length ? '' : pokGuide(
-        [...selected].map(i => table.hand[i]))});
+        [...selected].map(i => table.hand[i])),
+      anchor: anchorGuide([...selected].map(i => table.hand[i]))});
     if (placements.length > 1 && focus >= 0 && valid.length)
       text += ' Joker bisa menjadi ' + placements.join(' atau ') + '.';
   }

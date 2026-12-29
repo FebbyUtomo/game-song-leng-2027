@@ -74,11 +74,11 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 ### Buka kelompok baru
 
 - **Seri:** 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 kartu sekali turun.
-- As bisa rendah atau tinggi (A-2-3 atau Q-K-A), bukan K–A–2 dan tidak di tengah.
+- As bisa rendah atau tinggi (A-2-3 atau Q-K-A), bukan K–A–2 dan tidak di tengah. Khusus sekop serinya cuma 2–K, karena As Sekop sudah jadi joker; joker tidak bisa mewakili As Sekop di seri, jadi Q♠-K♠-★ bukan seri dan tidak ada sambungan di atas K♠ atau di bawah 2♠.
 - **Pok:** 3–5 kartu sama angka sekali turun, lambang boleh dobel (mis. 2♠ 2♠ 2♥ sah). Maksimal 5 sekali turun.
 - Joker di Pok bebas berapa saja ★/☆/A♠★, total kelompok tetap 3–5 kartu sekali turun: 2+2+3 joker sah, 1 kartu + 4 joker sah, Pok semua joker (3–5) juga sah. Pok semua joker tidak punya angka, jadi hanya bisa diisi joker.
 - Boleh membuka Pok baru angka sama terpisah walau Pok angka itu sudah ada di meja, jadi bisa ada dua Pok angka sama berdampingan.
-- Joker di seri baru juga bebas berapa saja ★/☆/A♠★ selama urutan sah, total tetap 3–5 kartu sekali turun: 5-★-★-8 sah (joker = 6, 7), 5-★-★-★-9 sah (joker = 6, 7, 8). Seri butuh minimal satu kartu biasa sebagai jangkar angka dan lambang; joker semua bukan seri, melainkan Pok ★. Satu kartu + joker-joker (mis. 5-★-★) menawarkan semua penempatan sah. Tanda ★ menunjukkan posisi tetap joker.
+- Joker di seri baru juga bebas berapa saja ★/☆/A♠★ selama urutan sah, total tetap 3–5 kartu sekali turun: 5-★-★-8 sah (joker = 6, 7), 5-★-★-★-9 sah (joker = 6, 7, 8). Seri butuh minimal 2 kartu biasa berjangkar angka dan lambang; satu kartu + joker-joker (mis. 5-★-★) bukan seri, jatuhnya Pok 5. Joker semua bukan seri, melainkan Pok ★. Tanda ★ menunjukkan posisi tetap joker.
 
 ### Joker
 
@@ -105,9 +105,9 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 
 ### Seri penuh
 
-- Seri penuh = 2–As atau As–K, total 13 kartu.
+- Seri penuh = 2–As atau As–K, total 13 kartu. Khusus sekop penuhnya 2–K, total 12 kartu, karena As Sekop adalah joker.
 - Seri penuh terkunci, tidak bisa disambung lagi di ujung mana pun. As lain tidak bisa masuk di ujung satunya.
-- Tampil ter-flip tutup menjadi satu tumpukan kartu berbadge jumlah dan rentangnya, mis. ×13 · 2♦–A♦, di web, Tonton, dan Android.
+- Tampil ter-flip tutup menjadi satu tumpukan kartu berbadge jumlah dan rentangnya, mis. ×13 · 2♦–A♦ atau ×12 · 2♠–K♠, di web, Tonton, dan Android.
 - Ketuk tumpukan untuk mengintip isinya, ketuk lagi untuk melipat.
 - Seri yang belum penuh tetap tampil terbuka semua kartunya.
 

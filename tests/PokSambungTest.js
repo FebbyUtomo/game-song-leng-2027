@@ -22,6 +22,7 @@ const nextFirstPlayer = extract('nextFirstPlayer');
 const subsetMoveFor = extract('subsetMoveFor');
 global.faceOf = extract('faceOf');
 const pokGuide = extract('pokGuide');
+const anchorGuide = extract('anchorGuide');
 const groupLabel = extract('groupLabel');
 const handCardState = extract('handCardState');
 const faceOf = extract('faceOf');
@@ -96,7 +97,27 @@ assert.strictEqual(stackInfo('6♠  7♠  8♠  9♠  10♠  J♠  Q♠', true),
 assert.strictEqual(stackInfo('A♥  2♥  3♥  4♥  ★5♥', true), null, 'baru ujung bawah As tetap open');
 assert.strictEqual(stackInfo('9♥  10♥  J♥  ★Q♥  K♥  A♥', true), null, 'baru ujung atas As tetap open');
 assert.strictEqual(stackInfo('2♦  3♦  4♦  5♦  6♦  7♦  8♦  9♦  10♦  J♦  Q♦  K♦', true), null,
-  '12 kartu 2-K belum penuh tetap open');
+  '12 kartu 2-K wajik belum penuh tetap open');
+// Khusus sekop penuhnya 2-K 12 kartu (BangBoss 29 Des 23:48 WIB):
+// As Sekop sudah jadi joker, jadi ×12 ter-flip terkunci.
+const fullSpade = '2♠  3♠  4♠  5♠  6♠  7♠  8♠  9♠  10♠  J♠  Q♠  K♠';
+assert.deepStrictEqual(stackInfo(fullSpade, true),
+  {faces: fullSpade.split(/\s+/), count: 12, range: '2♠–K♠', top: 'K♠'});
+assert.strictEqual(groupLabel(fullSpade, true, stackInfo(fullSpade, true)),
+  '★ PENUH ×12 · 2♠–K♠');
+const fullSpadeJoker = '2♠  3♠  4♠  5♠  6♠  7♠  8♠  9♠  10♠  J♠  Q♠  ★K♠';
+assert.deepStrictEqual(stackInfo(fullSpadeJoker, true),
+  {faces: fullSpadeJoker.split(/\s+/), count: 12, range: '2♠–★K♠', top: '★K♠'});
+assert.strictEqual(stackInfo('2♠  3♠  4♠  5♠  6♠  7♠  8♠  9♠  10♠  J♠  Q♠', true), null,
+  '11 kartu sekop belum penuh tetap open');
+// Satu kartu + joker-joker bukan seri, jatuhnya Pok (23:48 WIB).
+assert(anchorGuide([4, 52, 54]).includes('jatuhnya Pok 5'), anchorGuide([4, 52, 54]));
+assert.strictEqual(anchorGuide([4, 5, 52]), '');
+assert.strictEqual(anchorGuide([52, 54, 53]), '');
+text = guidanceFor({valid: [{cards: [4, 52, 54], target: -1, kind: 'pok',
+  label: '5♠  JOKER★  JOKER☆'}], targetGroup: -1, selectedCount: 3,
+  opened: true, anchor: anchorGuide([4, 52, 54])});
+assert(text.includes('jatuhnya Pok 5') && text.includes('Siap:'), text);
 // Penuh itu 2-As atau As-K saja, 13 kartu: di-flip jadi satu tumpukan
 // berbadge ×13 dengan rentangnya (screenshot BangBoss kelompok 1).
 const fullHigh = '2♦  3♦  4♦  5♦  6♦  7♦  8♦  9♦  10♦  J♦  Q♦  K♦  A♦';

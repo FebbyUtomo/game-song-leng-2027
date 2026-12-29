@@ -19,6 +19,12 @@ final class Game implements Serializable {
     // forms only: 2..Ace (Ace high) or Ace..K (Ace low). "penuh itu
     // 2 - As , atau As - K" (BangBoss, 28 Dec 2026 13:37 WIB). No second
     // Ace can be added at the other end, so a 14-card run never forms.
+    // Spades are the exception (BangBoss, 29 Dec 2026 23:48 WIB):
+    // "Deck seri kartu sekop cuma dari 2 - K saja, As Sekop sudah jadi
+    // joker" — a spade run runs 2..K only, twelve cards, and that is
+    // its full/locked/flipped form. A joker cannot stand for the Ace
+    // of Spades in a run, so Q♠K♠★ is not a run and nothing extends
+    // above K♠ or below 2♠. Other suits keep A-2-3 and Q-K-A.
     static final int MAX_OPEN_RUN = 5;
     static final int MAX_RUN_LENGTH = 13;
     // Pok (BangBoss, 29 Dec 2026 23:08 WIB): "inti untuk POK itu
@@ -36,8 +42,10 @@ final class Game implements Serializable {
     // pok is legal too. A new run is the same (BangBoss, 29 Dec 2026
     // 23:41 WIB): "5 - joker - joker - 8 , boleh / 5 - joker - joker
     // - joker - 9 , boleh" — jokers unlimited inside a legal sequence,
-    // total still at most five at once. An all-joker selection is not
-    // a run (no rank/suit anchor); it is a Pok ★ instead.
+    // total still at most five at once. But a new run needs at least
+    // two plain anchor cards (BangBoss, 29 Dec 2026 23:48 WIB): one
+    // plain card plus jokers (5★★) is not a run, it falls to a Pok 5.
+    // An all-joker selection is likewise a Pok ★, never a run.
     static final int MAX_OPEN_POK = 5;
     static final int MAX_POK_FILL = 2;
     // Printed jokers (BangBoss, 28 Dec 2026 14:24 WIB): the four
@@ -237,13 +245,18 @@ final class Game implements Serializable {
             return s.toString();
         }
 
-        // Full and locked: exactly 2..Ace or Ace..K, thirteen ranks.
-        // The display flips such a run into one stacked card.
+        // Full and locked: exactly 2..Ace or Ace..K, thirteen ranks;
+        // spades 2..K, twelve ranks (no Ace of Spades in a run). The
+        // display flips such a run into one stacked card.
         boolean fullRun() {
-            if (!run || faces.size() != MAX_RUN_LENGTH) return false;
-            int first = faces.get(0) % 13;
-            int last = faces.get(faces.size() - 1) % 13;
-            return (first == 1 && last == 0) || (first == 0 && last == 12);
+            if (!run) return false;
+            int first = faces.get(0);
+            int last = faces.get(faces.size() - 1);
+            if (first / 13 == 0)
+                return faces.size() == 12 && first % 13 == 1 && last % 13 == 12;
+            if (faces.size() != MAX_RUN_LENGTH) return false;
+            return (first % 13 == 1 && last % 13 == 0)
+                    || (first % 13 == 0 && last % 13 == 12);
         }
 
         boolean accepts(int card) {
@@ -251,6 +264,7 @@ final class Game implements Serializable {
         }
 
         boolean accepts(int card, boolean expanded) {
+            if (fullRun()) return false;
             if (run && faces.size() >= MAX_RUN_LENGTH) return false;
             if (card >= JOKER) return expanded;
             if (!expanded && faces.contains(card)) return false;
@@ -263,6 +277,9 @@ final class Game implements Serializable {
                 return plain % 13 == card % 13 && (expanded || Collections.frequency(faces, card) < 2);
             }
             if (first / 13 != card / 13 || faces.size() >= MAX_RUN_LENGTH) return false;
+            // Spade runs stop at K and start at 2: no Ace of Spades,
+            // plain or represented, at either end.
+            if (first / 13 == 0 && card % 13 == 0) return false;
             int low = first % 13;
             int next = low + faces.size();
             // Every face stays unique in a run: once 2..Ace or Ace..K is
@@ -275,13 +292,17 @@ final class Game implements Serializable {
         void runExtensions(List<Move> options, int target, List<Integer> hand) {
             int start = faces.get(0) % 13;
             int suit = faces.get(0) - start;
-            for (int count = 1; count <= 2 && faces.size() + count <= MAX_RUN_LENGTH; count++) {
+            // Spades: ranks 2..K only (1..12), twelve cards at most.
+            int minRank = suit == 0 ? 1 : 0;
+            int maxRank = suit == 0 ? 12 : 13;
+            int maxLength = suit == 0 ? 12 : MAX_RUN_LENGTH;
+            for (int count = 1; count <= 2 && faces.size() + count <= maxLength; count++) {
                 // BangBoss 28 Dec 2026: a sambung goes to ONE end only.
                 // Two cards must be a sequence at the same end (all below
                 // or all above); one below + one above is not a move.
                 for (int below = 0; below <= count; below += count) {
                     int low = start - below, high = low + faces.size() + count - 1;
-                    if (low < 0 || high > 13) continue;
+                    if (low < minRank || high > maxRank) continue;
                     List<Integer> row = new ArrayList<>();
                     List<Integer> added = new ArrayList<>();
                     List<Integer> addedKeys = new ArrayList<>();
@@ -399,10 +420,11 @@ final class Game implements Serializable {
             // Legacy protocol: opening run up to thirteen, one joker.
             boolean wild = hasJoker(hand);
             for (int suit = 0; suit < 4; suit++) {
-                for (int start = 0; start <= 11; start++) {
+                for (int start = suit == 0 ? 1 : 0; start <= 11; start++) {
                     List<Integer> run = new ArrayList<>();
                     int missing = -1;
-                    for (int rank = start; rank <= 13 && run.size() < MAX_RUN_LENGTH; rank++) {
+                    for (int rank = start; rank <= (suit == 0 ? 12 : 13)
+                            && run.size() < MAX_RUN_LENGTH; rank++) {
                         int card = suit * 13 + rank % 13;
                         if (!hand.contains(card)) {
                             if (missing != -1 || !wild) break;
@@ -453,12 +475,12 @@ final class Game implements Serializable {
 
     // New run (BangBoss, 29 Dec 2026 23:41 WIB): jokers unlimited
     // inside a legal sequence, total 3-5 cards at once — 5★★8 and
-    // 5★★★9 are legal, joker values never shift. At least one plain
-    // card must anchor rank and suit, so an all-joker selection is
-    // never a run (it is a Pok ★). One plain card plus jokers on one
-    // side (5★★) yields every legal placement — jokers above
-    // (5-6-7), below (3-4-5), or split around the anchor (4-5-6) —
-    // and the picker asks. Physical jokers are assigned to positions
+    // 5★★★9 are legal, joker values never shift. At least two plain
+    // cards must anchor rank and suit (23:48 WIB): one plain card
+    // plus jokers (5★★) is not a run, it falls to a Pok 5, and an
+    // all-joker selection is a Pok ★. Spade runs span 2..K only, so
+    // no joker ever stands for the Ace of Spades. Physical jokers
+    // are assigned to positions
     // left to right in sorted order per chosen multiset, mirroring
     // pok generation; which variant stands where is cosmetic.
     private static void newRuns(List<Integer> hand, List<Move> moves) {
@@ -472,7 +494,8 @@ final class Game implements Serializable {
         for (List<Integer> set : jokerSets) jokersBySize.get(set.size()).add(set);
         for (int suit = 0; suit < 4; suit++) {
             for (int length = 3; length <= MAX_OPEN_RUN; length++) {
-                for (int start = 0; start + length - 1 <= 13; start++) {
+                for (int start = suit == 0 ? 1 : 0;
+                        start + length - 1 <= (suit == 0 ? 12 : 13); start++) {
                     List<Integer> faces = new ArrayList<>();
                     for (int rank = start; rank < start + length; rank++)
                         faces.add(suit * 13 + rank % 13);
@@ -482,7 +505,7 @@ final class Game implements Serializable {
                     // copies are wild — so it can only be a joker slot.
                     for (int mask = 0; mask < (1 << length); mask++) {
                         int jokerSlots = Integer.bitCount(mask);
-                        if (jokerSlots == length || jokerSlots > wildCards.size()) continue;
+                        if (length - jokerSlots < 2 || jokerSlots > wildCards.size()) continue;
                         boolean anchored = true;
                         for (int i = 0; i < length && anchored; i++) {
                             if ((mask & (1 << i)) != 0) continue;
@@ -715,7 +738,7 @@ final class Game implements Serializable {
         if (target >= 0) {
             Group group = table.get(target);
             if (group.fullRun())
-                return "Seri penuh (2–As atau As–K) sudah terkunci, tidak bisa disambung. Pilih kelompok lain.";
+                return "Seri penuh (2–As atau As–K; sekop 2–K) sudah terkunci, tidak bisa disambung. Pilih kelompok lain.";
             if (cards.size() > 1 && !expandedExtensions) return "Meja versi lama: sambung satu kartu saja.";
             if (cards.size() > 2 && !group.run)
                 return "Isi Pok maksimal 2 kartu sekali turun. Tiga kartu atau lebih bisa dibuka jadi Pok baru terpisah (3–5 kartu).";
@@ -760,8 +783,19 @@ final class Game implements Serializable {
                     + played + " saja, lepas kartu lain yang terpilih.";
         }
         if (!exact && cards.size() >= 3 && jokerCount(cards) == cards.size())
-            return "Seri butuh minimal satu kartu biasa sebagai jangkar angka dan lambang. "
+            return "Seri butuh minimal dua kartu biasa sebagai jangkar angka dan lambang. "
                     + "Joker semua hanya bisa jadi Pok ★ setelah kamu buka, atau sambung ke kelompok di meja.";
+        // One plain card plus jokers (5★★) is not a run (23:48 WIB):
+        // it falls to a Pok of that rank. Name that instead of a
+        // generic ready line, whether or not the pok can drop yet.
+        if (cards.size() >= 3 && cards.size() - jokerCount(cards) == 1) {
+            int plain = -1;
+            for (int card : cards) if (card < JOKER) plain = card;
+            String anchor = "Seri butuh minimal 2 kartu biasa berjangkar, jadi "
+                    + face(plain) + " + joker jatuhnya Pok " + RANKS[plain % 13] + ".";
+            return opened[turn] && exact ? anchor + " Siap turun sebagai Pok."
+                    : anchor + (opened[turn] ? "" : " Pok bisa dibuka sesudah seri pertamamu turun.");
+        }
         // Lone joker (or any selection with several placements): name
         // every legal destination, never just the first (14:06 WIB).
         List<String> placements = new ArrayList<>();

@@ -44,8 +44,12 @@ public class GameTest {
         check(deal(0, JOKER, JOKER).moves().isEmpty());
         Group g = new Group(Arrays.asList(9,10,11), true, -1);
         check(g.accepts(8) && g.accepts(12) && !g.accepts(13) && g.accepts(JOKER));
-        Group high = new Group(Arrays.asList(11,12,0), true, -1);
-        check(!high.accepts(1) && high.accepts(10));
+        Group high = new Group(Arrays.asList(24,25,13), true, -1);
+        check(!high.accepts(14) && high.accepts(23));
+        // Sekop berhenti di K: J♠Q♠K♠ tidak menerima As/joker di atas,
+        // joker hanya bisa di bawah sebagai 10♠ (detail keputusan2348).
+        Group spadeTop = new Group(Arrays.asList(10,11,12), true, -1);
+        check(!spadeTop.accepts(0) && spadeTop.accepts(9));
         Group set = new Group(Arrays.asList(1,14,27), false, -1);
         check(set.accepts(40) && set.accepts(1) && !set.accepts(41));
     }
@@ -200,10 +204,11 @@ public class GameTest {
         check(open6.guidance(Arrays.asList(1, 2, 3, 4, 5, 6), -1, open6.moves())
                 .contains("Open kelompok baru maksimal 5 kartu"));
         // Seri penuh = 2..As atau As..K, 13 kartu, terkunci (detail di
-        // seriPenuh()). Dari 2..K satu As melengkapinya jadi 13; tidak
+        // seriPenuh()). Dari 2♥..K♥ satu As melengkapinya jadi 13; tidak
         // ada kartu ke-14 dan As kedua tidak bisa masuk di ujung lain.
+        // Sekop beda: 2♠..K♠ 12 kartu sudah penuh (keputusan2348).
         Game hampirPenuh = onTable(true,
-                Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 0, 0, 40);
+                Arrays.asList(14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25), 13, 13, 40);
         Set<List<Integer>> lengkap = new HashSet<>();
         for (Move m : hampirPenuh.moves()) {
             check(m.target < 0 || m.extended.faces.size() <= MAX_RUN_LENGTH);
@@ -214,8 +219,8 @@ public class GameTest {
             }
         }
         check(lengkap.equals(new HashSet<>(Arrays.asList(
-                Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
-                Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0)))));
+                Arrays.asList(13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25),
+                Arrays.asList(14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 13)))));
         // Aturan Song (BangBoss 28 Des 2026): seri dipasang kecil ke besar.
         // Setiap seri baru dan hasil sambung harus tetap berurutan naik;
         // sambung hanya memperpanjang urutan itu, tanpa batas lima.
@@ -473,18 +478,18 @@ public class GameTest {
         Move asBawah = extension(sambungAs, Collections.singletonList(13));
         check(asBawah != null && asBawah.extended.faces.equals(Arrays.asList(13, 14, 15, 16))
                 && asBawah.extended.jokers.isEmpty());
-        // Sambung seri dengan A♠★: wild, boleh mewakili A♠ di ujung bawah
-        // 2♠-3♠-4♠ maupun 5♠ di ujung atas — bukan As biasa saja.
+        // Sambung seri sekop dengan A♠★: wild mewakili 5♠ di ujung atas
+        // 2♠-3♠-4♠, tetapi TIDAK bisa mewakili As Sekop di bawah 2♠ —
+        // seri sekop cuma 2-K (BangBoss 29 Des 23:48 WIB).
         Game sambungWild = onTable(true, Arrays.asList(1, 2, 3), WILD_ACE, 40);
         boolean wakilAs = false, wakilLima = false;
         for (Move m : sambungWild.moves()) {
             if (m.target != 0 || !m.cards.equals(Collections.singletonList(WILD_ACE))) continue;
-            wakilAs |= m.extended.faces.equals(Arrays.asList(0, 1, 2, 3))
-                    && m.extended.physical(0) == WILD_ACE;
+            wakilAs |= m.extended.faces.equals(Arrays.asList(0, 1, 2, 3));
             wakilLima |= m.extended.faces.equals(Arrays.asList(1, 2, 3, 4))
                     && m.extended.physical(4) == WILD_ACE;
         }
-        check(wakilAs && wakilLima);
+        check(!wakilAs && wakilLima);
         // Sambung pok As dengan A♠★ masuk sebagai wild (face 53), bukan
         // sebagai face A♠ biasa (0).
         Game pokSambung = onTable(false, Arrays.asList(13, 26, 39), WILD_ACE, 40);
@@ -667,7 +672,7 @@ public class GameTest {
         // pada 3♦..A♦, dan mewakili K di atas Q pada A♥..Q♥.
         for (int joker : new int[]{JOKER, WILD_ACE}) {
             Game jokerAs = onTable(true,
-                    Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), joker, 40);
+                    Arrays.asList(14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25), joker, 40);
             Move lengkapAs = extension(jokerAs, Collections.singletonList(joker));
             // Dua penempatan sah dari 2..K: joker sebagai As bawah
             // (As..K) atau As atas (2..As); keduanya penuh 13.
@@ -675,8 +680,8 @@ public class GameTest {
             for (Move m : jokerAs.moves()) {
                 if (m.target != 0 || !m.cards.equals(Collections.singletonList(joker))) continue;
                 check(m.extended.faces.size() == 13 && m.extended.fullRun());
-                bawah |= m.extended.faces.get(0) == 0 && m.extended.physical(0) == joker;
-                atas |= m.extended.faces.get(12) == 0
+                bawah |= m.extended.faces.get(0) == 13 && m.extended.physical(13) == joker;
+                atas |= m.extended.faces.get(12) == 13
                         && m.extended.physicalAt(12) == joker;
             }
             check(lengkapAs != null && bawah && atas);
@@ -705,11 +710,12 @@ public class GameTest {
         Game awalAs = onTableJoker(Arrays.asList(13, 14, 15, 16, 17), 17, JOKER, 18, 26);
         check(!awalAs.table.get(0).fullRun() && awalAs.table.get(0).accepts(18));
         check(extension(awalAs, Collections.singletonList(18)) != null);
-        // Bentuk lain bukan penuh: 12 kartu 2..K belum terkunci, dan
-        // seri 14 kartu As..As tidak pernah ditawarkan mesin.
+        // Bentuk lain bukan penuh: 12 kartu 2♦..K♦ belum terkunci, dan
+        // seri 14 kartu As..As tidak pernah ditawarkan mesin. Khusus
+        // sekop 2♠..K♠ 12 kartu justru penuh (keputusan2348).
         Game duaBelas = onTable(true,
-                Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 0, 40);
-        check(!duaBelas.table.get(0).fullRun() && duaBelas.table.get(0).accepts(0));
+                Arrays.asList(40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51), 39, 26);
+        check(!duaBelas.table.get(0).fullRun() && duaBelas.table.get(0).accepts(39));
         for (Move m : duaBelas.moves())
             check(m.target < 0 || m.extended.faces.size() <= 13);
     }
@@ -803,10 +809,10 @@ public class GameTest {
         check(game.guidance(Arrays.asList(JOKER, JOKER, JOKER), -1, game.moves()).contains("jangkar"));
         game.hands.get(0).removeAll(Collections.singleton(JOKER));
         game.opened[0] = true;
-        game.table.add(new Group(Arrays.asList(11, 12, 0), true, -1));
+        game.table.add(new Group(Arrays.asList(24, 25, 13), true, -1));
         check(game.guidance(Arrays.asList(3), 0, game.moves()).contains("Tak ada kartu"));
-        game.hands.get(0).add(10);
-        check(game.guidance(Arrays.asList(3), 0, game.moves()).equals("No. 1 · Sambung dengan J♠."));
+        game.hands.get(0).add(23);
+        check(game.guidance(Arrays.asList(3), 0, game.moves()).equals("No. 1 · Sambung dengan J♥."));
         game.table.add(new Group(Arrays.asList(2, 15, 28, 41), false, -1));
         check(game.guidance(Arrays.asList(3), 1, game.moves()).contains("Tak ada kartu"));
         game.hands.get(0).add(15);
@@ -1132,20 +1138,17 @@ public class GameTest {
         check(allJoker.guidance(Arrays.asList(JOKER, WILD_ACE, JOKER_BLACK),
                 -1, allJoker.moves()).contains("Pok")
                 || allJoker.moves().stream().anyMatch(m -> m.cards.size() == 3));
-        // Satu kartu + joker-joker: semua penempatan sah ditawarkan.
-        // 5♠ ★ ★ -> 3-4-5, 4-5-6, 5-6-7 (joker di bawah, mengapit,
-        // di atas), pemain memilih lewat picker.
+        // Satu kartu + joker-joker BUKAN seri (keputusan 23:48 WIB,
+        // detail di keputusan2348): 5♠ ★ ★ jatuhnya Pok 5 saja, tidak
+        // ada penempatan seri 3-4-5/4-5-6/5-6-7.
         Game anchor = deal(4, JOKER, JOKER_BLACK, 40);
-        Set<List<Integer>> placements = new HashSet<>();
-        for (Move m : anchor.moves())
-            if (m.target < 0 && m.group.run
-                    && m.cards.equals(Arrays.asList(4, JOKER, JOKER_BLACK)))
-                placements.add(m.group.faces);
-        check(placements.equals(new HashSet<>(Arrays.asList(
-                Arrays.asList(2, 3, 4), Arrays.asList(3, 4, 5),
-                Arrays.asList(4, 5, 6)))));
+        anchor.opened[0] = true;
+        check(anchor.moves().stream().noneMatch(m -> m.target < 0 && m.group.run
+                && m.cards.equals(Arrays.asList(4, JOKER, JOKER_BLACK))));
+        check(anchor.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.equals(Arrays.asList(4, JOKER, JOKER_BLACK))));
         check(anchor.guidance(Arrays.asList(4, JOKER, JOKER_BLACK),
-                -1, anchor.moves()).contains("pilihan"));
+                -1, anchor.moves()).contains("jatuhnya Pok 5"));
         // Sambung seri maks 2 kartu tetap, boleh 2 joker.
         Game sambung = onTable(true, Arrays.asList(4, 5, 6), JOKER, JOKER_BLACK, 40);
         check(sambung.moves().stream().anyMatch(m -> m.target == 0
@@ -1159,6 +1162,120 @@ public class GameTest {
         Game hintJoker = deal(4, 5, JOKER, JOKER_BLACK, WILD_ACE, 40);
         Move suggested = hint(hintJoker.moves());
         check(suggested.group.run && suggested.cards.size() == 3);
+    }
+
+
+    // BangBoss 29 Des 2026 23:48 WIB, keputusan daftar ambiguitas:
+    // 1 Pok semua joker bebas sesuka pemain. 2 Seri satu jangkar
+    // 5-joker-joker tidak boleh, jatuhnya Pok-5; sambung seri di meja
+    // maks 2. 3 Isi Pok dua joker sudah sesuai. 4 Pok bebas total
+    // selama kartu sejenis ada, turun 3+ bisa Pok baru terpisah.
+    // 5 Kartu tunggal auto Pok, 6 joker tunggal semua pilihan
+    // (detail di prioritasPok/jokerTunggalSemuaPilihan). 7 Seri sekop
+    // cuma 2-K, As Sekop sudah jadi joker. 8 Seri penuh terkunci.
+    private static void keputusan2348() {
+        // 1. Pok semua joker bebas: 3, 4, dan 5 joker sah turun.
+        for (int n = 3; n <= 5; n++) {
+            Integer[] cards = new Integer[n + 1];
+            int[] pool = {JOKER, JOKER_BLACK, WILD_ACE, JOKER, JOKER_BLACK};
+            for (int i = 0; i < n; i++) cards[i] = pool[i];
+            cards[n] = 40;
+            Game g = deal(cards);
+            g.opened[0] = true;
+            int size = n;
+            check(g.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                    && m.cards.size() == size
+                    && m.cards.stream().allMatch(c -> c >= JOKER)));
+        }
+        // 2. 5♠ ★ ★ bukan seri, hanya Pok 5; panduan menyebutnya.
+        Game anchor = deal(4, JOKER, JOKER_BLACK, 40);
+        anchor.opened[0] = true;
+        check(anchor.moves().stream().noneMatch(m -> m.target < 0 && m.group.run
+                && m.cards.equals(Arrays.asList(4, JOKER, JOKER_BLACK))));
+        check(anchor.moves().stream().filter(m -> m.target < 0
+                && m.cards.equals(Arrays.asList(4, JOKER, JOKER_BLACK)))
+                .allMatch(m -> !m.group.run));
+        check(anchor.guidance(Arrays.asList(4, JOKER, JOKER_BLACK),
+                -1, anchor.moves()).contains("jatuhnya Pok 5"));
+        // Belum buka: 5★★ tidak bisa turun sama sekali (Pok sesudah seri).
+        Game belumBuka = deal(4, JOKER, JOKER_BLACK, 40);
+        check(belumBuka.moves().stream().noneMatch(m -> m.target < 0
+                && m.cards.equals(Arrays.asList(4, JOKER, JOKER_BLACK))));
+        check(belumBuka.guidance(Arrays.asList(4, JOKER, JOKER_BLACK),
+                -1, belumBuka.moves()).contains("jatuhnya Pok 5"));
+        // Dua jangkar tetap sah: 5-★-★-8 dan 5-★-★-★-9 (seriJokerBebas2341),
+        // dan 2 kartu + 1 joker seri biasa tetap sah.
+        check(deal(4, 5, JOKER, 40).moves().stream().anyMatch(m -> m.target < 0
+                && m.group.run && m.cards.equals(Arrays.asList(4, 5, JOKER))));
+        // Sambung seri di meja tetap maks 2 kartu, termasuk 2 joker.
+        Game sambung = onTable(true, Arrays.asList(4, 5, 6),
+                JOKER, JOKER_BLACK, WILD_ACE, 40);
+        check(sambung.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.equals(Arrays.asList(JOKER, JOKER_BLACK))));
+        check(sambung.moves().stream().noneMatch(m -> m.target == 0
+                && m.cards.size() > 2));
+        // 3. Isi Pok dengan dua joker sekaligus tetap sah.
+        Game fill = onTable(false, Arrays.asList(1, 14, 27), JOKER, JOKER_BLACK, 11);
+        check(fill.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.equals(Arrays.asList(JOKER, JOKER_BLACK))));
+        // 4. Pok tumbuh melewati 5 lewat isi 2+2, tanpa batas total;
+        // turun 3+ tetap bisa open Pok baru terpisah angka sama.
+        Game grow = onTable(false, Arrays.asList(1, 1, 14, 27, 40),
+                1, 14, 27, 40, JOKER, 11);
+        Move fill2 = null;
+        for (Move m : grow.moves())
+            if (m.target == 0 && m.cards.equals(Arrays.asList(1, 14))) fill2 = m;
+        check(fill2 != null && fill2.extended.faces.size() == 7);
+        grow.play(fill2);
+        check(grow.table.get(0).faces.size() == 7);
+        Game separate = onTable(false, Arrays.asList(1, 14, 27), 1, 14, 40, 11);
+        check(separate.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.equals(Arrays.asList(1, 14, 40))));
+        check(separate.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.size() == 2));
+        // 7. Seri sekop cuma 2-K: Q♠K♠★ bukan seri, ★Q♠K♠ sah (joker=J♠),
+        // A♠ tidak pernah jadi jangkar seri sekop.
+        Game qk = deal(11, 12, JOKER, 40);
+        check(qk.moves().stream().noneMatch(m -> m.target < 0 && m.group.run
+                && m.group.faces.contains(0)));
+        check(qk.moves().stream().anyMatch(m -> m.target < 0 && m.group.run
+                && m.group.faces.equals(Arrays.asList(10, 11, 12))
+                && m.group.jokers.containsKey(10)));
+        // Sambung di atas K♠ tidak ada; di bawah J♠ tetap bisa.
+        Game topSpade = onTable(true, Arrays.asList(10, 11, 12), JOKER, 9, 40);
+        check(topSpade.moves().stream().filter(m -> m.target == 0)
+                .allMatch(m -> m.extended.faces.get(m.extended.faces.size() - 1) == 12));
+        check(extension(topSpade, Collections.singletonList(9)) != null);
+        // Di bawah 2♠ tidak ada: joker cuma bisa ke atas 5♠.
+        Game lowSpade = onTable(true, Arrays.asList(1, 2, 3), JOKER, 40);
+        check(lowSpade.moves().stream().filter(m -> m.target == 0
+                && m.cards.equals(Collections.singletonList(JOKER)))
+                .allMatch(m -> m.extended.faces.equals(Arrays.asList(1, 2, 3, 4))));
+        // Lambang lain tetap A-2-3 dan Q-K-A.
+        check(deal(13, 14, 15, 40).moves().stream().anyMatch(m -> m.target < 0
+                && m.group.run && m.group.faces.equals(Arrays.asList(13, 14, 15))));
+        check(deal(24, 25, 13, 40).moves().stream().anyMatch(m -> m.target < 0
+                && m.group.run && m.group.faces.equals(Arrays.asList(24, 25, 13))));
+        // 7+8. Penuhnya sekop 2♠..K♠ 12 kartu: terkunci + flip (fullRun),
+        // joker/As tidak bisa masuk, panduan menyebut terkunci.
+        List<Integer> spadeFull = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+        Game full = onTable(true, spadeFull, JOKER, WILD_ACE, 40);
+        check(full.table.get(0).fullRun() && full.table.get(0).faces.size() == 12);
+        check(full.table.get(0).label().startsWith("2♠")
+                && full.table.get(0).label().endsWith("K♠"));
+        check(!full.table.get(0).accepts(JOKER) && !full.table.get(0).accepts(0));
+        check(full.moves().stream().noneMatch(m -> m.target == 0));
+        check(full.guidance(Collections.singletonList(JOKER), 0, full.moves())
+                .contains("terkunci"));
+        // Joker melengkapi 2♠..Q♠ jadi penuh ×12 (joker = K♠).
+        Game almost = onTable(true,
+                Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11), JOKER, 40);
+        Move complete = extension(almost, Collections.singletonList(JOKER));
+        check(complete != null && complete.extended.faces.equals(spadeFull)
+                && complete.extended.fullRun()
+                && complete.extended.label().endsWith("★K♠"));
+        // 11 kartu sekop belum penuh tetap open.
+        check(!almost.table.get(0).fullRun());
     }
 
     // BangBoss 28 Dec 2026 14:06 WIB, meja sama seperti bug Pok 7:
@@ -1267,6 +1384,7 @@ public class GameTest {
         pokAturanBaru2308();
         pokJokerBebas2313();
         seriJokerBebas2341();
+        keputusan2348();
         jokerTunggalSemuaPilihan();
         petunjukJoker();
         seriPenuh();
