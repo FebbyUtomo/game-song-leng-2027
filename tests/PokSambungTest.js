@@ -232,6 +232,20 @@ valid = matchesFor(twoPokMoves, [4, 40], new Set([0]), -1);
 assert.strictEqual(valid.length, 2, 'kartu tunggal harus dapat picker dua Pok');
 text = guidanceFor({valid, targetGroup: -1, selectedCount: 1, opened: true});
 assert(text.startsWith('2 pilihan:'), text);
+// Seri baru joker bebas (BangBoss, 29 Des 23:41 WIB): 5-★-★-8 dan
+// 5-★-★-★-9 sah; satu kartu + joker-joker menawarkan semua
+// penempatan. Panduan web menyebut semua pilihan, bukan satu joker.
+const seriJokerMoves = [
+  {cards: [4, 52, 54], target: -1, kind: 'seri', label: '★3♠  ☆4♠  5♠'},
+  {cards: [4, 52, 54], target: -1, kind: 'seri', label: '★4♠  5♠  ☆6♠'},
+  {cards: [4, 52, 54], target: -1, kind: 'seri', label: '5♠  ★6♠  ☆7♠'}];
+valid = matchesFor(seriJokerMoves, [4, 52, 54, 40], new Set([0, 1, 2]), -1);
+assert.strictEqual(valid.length, 3, '5-★-★ harus dapat tiga penempatan seri');
+text = guidanceFor({valid, targetGroup: -1, selectedCount: 3, opened: false});
+assert(text.startsWith('3 pilihan:') && text.includes('Seri baru'), text);
+text = guidanceFor({valid: [{cards: [4, 7, 52, 54], target: -1, kind: 'seri',
+  label: '5♠  ★6♠  ☆7♠  8♠'}], targetGroup: -1, selectedCount: 4, opened: false});
+assert(text.includes('5♠') && text.includes('8♠'), text);
 // Gambar hasil screenshot 14:02 WIB: Febby -20, Dewi -21, Ayu -23,
 // Bima -30, Citra -41, Ronde 1 dari 3, Lawan komputer.
 const finish = Date.parse('2026-12-28T07:02:00Z');

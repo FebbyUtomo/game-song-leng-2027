@@ -33,7 +33,11 @@ final class Game implements Serializable {
     // "kalo joker bebas mau turun berapa saja cuma tetap maksimal 1x
     // turun 5 kartu, 2-2-Joker-Joker-Joker boleh, 2-Joker-joker-
     // joker-joker pun boleh". Total stays 3-5 cards; an all-joker
-    // pok is legal too. A new run still takes at most one joker.
+    // pok is legal too. A new run is the same (BangBoss, 29 Dec 2026
+    // 23:41 WIB): "5 - joker - joker - 8 , boleh / 5 - joker - joker
+    // - joker - 9 , boleh" — jokers unlimited inside a legal sequence,
+    // total still at most five at once. An all-joker selection is not
+    // a run (no rank/suit anchor); it is a Pok ★ instead.
     static final int MAX_OPEN_POK = 5;
     static final int MAX_POK_FILL = 2;
     // Printed jokers (BangBoss, 28 Dec 2026 14:24 WIB): the four
@@ -389,24 +393,29 @@ final class Game implements Serializable {
 
     private List<Move> newGroups(List<Integer> hand, boolean sets) {
         List<Move> moves = new ArrayList<>();
-        boolean wild = hasJoker(hand);
-        for (int suit = 0; suit < 4; suit++) {
-            for (int start = 0; start <= 11; start++) {
-                List<Integer> run = new ArrayList<>();
-                int missing = -1;
-                for (int rank = start; rank <= 13 && run.size() < (expandedExtensions ? MAX_OPEN_RUN : MAX_RUN_LENGTH); rank++) {
-                    int card = suit * 13 + rank % 13;
-                    if (!hand.contains(card)) {
-                        if (missing != -1 || !wild) break;
-                        missing = card;
-                    }
-                    run.add(card);
-                    if (run.size() < 3) continue;
-                    if (missing == -1) moves.add(new Move(new Group(run, true, -1)));
-                    else addWildRuns(moves, hand, run, missing);
-                    if (missing == -1 && wild) {
-                        for (int replacement : run)
-                            addWildRuns(moves, hand, run, replacement);
+        if (expandedExtensions) {
+            newRuns(hand, moves);
+        } else {
+            // Legacy protocol: opening run up to thirteen, one joker.
+            boolean wild = hasJoker(hand);
+            for (int suit = 0; suit < 4; suit++) {
+                for (int start = 0; start <= 11; start++) {
+                    List<Integer> run = new ArrayList<>();
+                    int missing = -1;
+                    for (int rank = start; rank <= 13 && run.size() < MAX_RUN_LENGTH; rank++) {
+                        int card = suit * 13 + rank % 13;
+                        if (!hand.contains(card)) {
+                            if (missing != -1 || !wild) break;
+                            missing = card;
+                        }
+                        run.add(card);
+                        if (run.size() < 3) continue;
+                        if (missing == -1) moves.add(new Move(new Group(run, true, -1)));
+                        else addWildRuns(moves, hand, run, missing);
+                        if (missing == -1 && wild) {
+                            for (int replacement : run)
+                                addWildRuns(moves, hand, run, replacement);
+                        }
                     }
                 }
             }
@@ -415,7 +424,7 @@ final class Game implements Serializable {
             // Pok baru: 3-5 kartu sekali turun, lambang boleh dobel,
             // joker bebas berapa saja (29 Des 23:13 WIB): 2+2+3 joker,
             // 1 kartu + 4 joker, bahkan Pok semua joker sah. Total
-            // kelompok tetap maksimal 5. Seri baru tetap maks 1 joker.
+            // kelompok tetap maksimal 5. Seri baru sama bebasnya.
             List<Integer> wildCards = new ArrayList<>();
             for (int card : hand) if (card >= JOKER) wildCards.add(card);
             List<List<Integer>> jokerSets = new ArrayList<>();
@@ -440,6 +449,63 @@ final class Game implements Serializable {
             }
         }
         return moves;
+    }
+
+    // New run (BangBoss, 29 Dec 2026 23:41 WIB): jokers unlimited
+    // inside a legal sequence, total 3-5 cards at once — 5★★8 and
+    // 5★★★9 are legal, joker values never shift. At least one plain
+    // card must anchor rank and suit, so an all-joker selection is
+    // never a run (it is a Pok ★). One plain card plus jokers on one
+    // side (5★★) yields every legal placement — jokers above
+    // (5-6-7), below (3-4-5), or split around the anchor (4-5-6) —
+    // and the picker asks. Physical jokers are assigned to positions
+    // left to right in sorted order per chosen multiset, mirroring
+    // pok generation; which variant stands where is cosmetic.
+    private static void newRuns(List<Integer> hand, List<Move> moves) {
+        List<Integer> wildCards = new ArrayList<>();
+        for (int card : hand) if (card >= JOKER) wildCards.add(card);
+        Collections.sort(wildCards);
+        List<List<Integer>> jokerSets = new ArrayList<>();
+        pokSubsets(wildCards, 0, new ArrayList<>(), jokerSets, new HashSet<>());
+        List<List<List<Integer>>> jokersBySize = new ArrayList<>();
+        for (int size = 0; size <= MAX_OPEN_RUN; size++) jokersBySize.add(new ArrayList<>());
+        for (List<Integer> set : jokerSets) jokersBySize.get(set.size()).add(set);
+        for (int suit = 0; suit < 4; suit++) {
+            for (int length = 3; length <= MAX_OPEN_RUN; length++) {
+                for (int start = 0; start + length - 1 <= 13; start++) {
+                    List<Integer> faces = new ArrayList<>();
+                    for (int rank = start; rank < start + length; rank++)
+                        faces.add(suit * 13 + rank % 13);
+                    // Choose which positions jokers stand in; every
+                    // other position needs its plain card in hand.
+                    // Face 0 (A♠) is never a plain card — both physical
+                    // copies are wild — so it can only be a joker slot.
+                    for (int mask = 0; mask < (1 << length); mask++) {
+                        int jokerSlots = Integer.bitCount(mask);
+                        if (jokerSlots == length || jokerSlots > wildCards.size()) continue;
+                        boolean anchored = true;
+                        for (int i = 0; i < length && anchored; i++) {
+                            if ((mask & (1 << i)) != 0) continue;
+                            int face = faces.get(i);
+                            anchored = face != 0 && hand.contains(face);
+                        }
+                        if (!anchored) continue;
+                        for (List<Integer> jokers : jokersBySize.get(jokerSlots)) {
+                            Group group = new Group(faces, true, -1);
+                            int next = 0;
+                            for (int i = 0; i < length; i++) {
+                                if ((mask & (1 << i)) == 0) continue;
+                                int face = faces.get(i);
+                                group.jokers.put(Group.jokerKey(face,
+                                        face % 13 == 0 && i == length - 1 && start != 0),
+                                        jokers.get(next++));
+                            }
+                            moves.add(new Move(group));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Every distinct multiset of 0..5 cards (same-rank plain cards, or
@@ -609,13 +675,14 @@ final class Game implements Serializable {
         return count;
     }
 
-    // Excess jokers in a new pok earn no hint credit: 2+2+3 joker
-    // scores like the minimum 2+2+1 joker, and the tie-break then
+    // Excess jokers in a new group earn no hint credit: 2+2+3 joker
+    // pok scores like the minimum 2+2+1 joker, and a run padded with
+    // jokers past the three-card minimum likewise, so the tie-break
     // keeps the extra jokers in hand. Sambung keeps full credit, so
     // finishing with two jokers still beats spending one.
     private static int hintScore(Move move) {
         int score = move.cards.size();
-        if (move.target < 0 && move.group != null && !move.group.run) {
+        if (move.target < 0 && move.group != null) {
             int plain = score - jokerCount(move.cards);
             int needed = Math.max(0, 3 - plain);
             score -= Math.max(0, jokerCount(move.cards) - needed);
@@ -692,8 +759,9 @@ final class Game implements Serializable {
             return "Sambung kelompok " + (subset.target + 1) + " bisa: pilih "
                     + played + " saja, lepas kartu lain yang terpilih.";
         }
-        if (!exact && jokerCount(cards) > 1)
-            return "Seri baru maksimal satu joker. Pok boleh joker berapa saja (total 3–5 kartu), atau pilih baris untuk menyambung.";
+        if (!exact && cards.size() >= 3 && jokerCount(cards) == cards.size())
+            return "Seri butuh minimal satu kartu biasa sebagai jangkar angka dan lambang. "
+                    + "Joker semua hanya bisa jadi Pok ★ setelah kamu buka, atau sambung ke kelompok di meja.";
         // Lone joker (or any selection with several placements): name
         // every legal destination, never just the first (14:06 WIB).
         List<String> placements = new ArrayList<>();

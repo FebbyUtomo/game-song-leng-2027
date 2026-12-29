@@ -78,7 +78,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 - **Pok:** 3–5 kartu sama angka sekali turun, lambang boleh dobel (mis. 2♠ 2♠ 2♥ sah). Maksimal 5 sekali turun.
 - Joker di Pok bebas berapa saja ★/☆/A♠★, total kelompok tetap 3–5 kartu sekali turun: 2+2+3 joker sah, 1 kartu + 4 joker sah, Pok semua joker (3–5) juga sah. Pok semua joker tidak punya angka, jadi hanya bisa diisi joker.
 - Boleh membuka Pok baru angka sama terpisah walau Pok angka itu sudah ada di meja, jadi bisa ada dua Pok angka sama berdampingan.
-- Seri baru boleh memakai maksimal satu joker. Tanda ★ menunjukkan posisi tetap joker.
+- Joker di seri baru juga bebas berapa saja ★/☆/A♠★ selama urutan sah, total tetap 3–5 kartu sekali turun: 5-★-★-8 sah (joker = 6, 7), 5-★-★-★-9 sah (joker = 6, 7, 8). Seri butuh minimal satu kartu biasa sebagai jangkar angka dan lambang; joker semua bukan seri, melainkan Pok ★. Satu kartu + joker-joker (mis. 5-★-★) menawarkan semua penempatan sah. Tanda ★ menunjukkan posisi tetap joker.
 
 ### Joker
 

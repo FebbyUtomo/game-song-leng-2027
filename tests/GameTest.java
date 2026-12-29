@@ -23,12 +23,12 @@ public class GameTest {
         game.play(hint(game.moves()));
         check(game.over && game.result().equals("Kamu menang!"));
         check(game.points(0) == 100 && game.pointDetails(0).equals("SONG (+100)"));
-        check(deal(0, 1, 2).moves().size() == 1);
-        check(deal(11, 12, 0).moves().size() == 1);
+        check(deal(13, 14, 15).moves().size() == 1);
+        check(deal(24, 25, 13).moves().size() == 1);
         check(deal(12, 0, 1).moves().isEmpty());
         check(deal(11, 12, 13).moves().isEmpty());
         check(deal(0, 1, 1).moves().isEmpty());
-        check(deal(0, 2, JOKER).moves().get(0).group.physical(1) == JOKER);
+        check(deal(13, 15, JOKER).moves().stream().anyMatch(m -> m.group.physical(14) == JOKER));
         Game spare = deal(4, 5, 6, JOKER);
         for (Move move : spare.moves()) {
             if (move.cards.equals(Arrays.asList(4, 6, JOKER))) {
@@ -423,11 +423,13 @@ public class GameTest {
                     && m.extended.physicals().contains(joker)));
             check(meja.points(0) == -52);
         }
-        // Seri baru tetap maksimal satu joker (29 Des 23:13 WIB hanya
-        // Pok yang bebas): dua joker tidak pernah satu seri baru.
+        // Seri baru joker bebas juga (29 Des 23:41 WIB): dua varian
+        // joker bisa satu seri, fisiknya tetap masing-masing.
         check(deal(1, 2, JOKER, JOKER_BLACK).moves().stream()
-                .noneMatch(m -> m.target < 0 && m.group.run
-                        && m.cards.contains(JOKER) && m.cards.contains(JOKER_BLACK)));
+                .anyMatch(m -> m.target < 0 && m.group.run
+                        && m.cards.contains(JOKER) && m.cards.contains(JOKER_BLACK)
+                        && m.group.physicals().contains(JOKER)
+                        && m.group.physicals().contains(JOKER_BLACK)));
     }
 
     // BangBoss 28 Des 2026 13:21 WIB: "Kartu AS, selain AS Sekop adalah
@@ -798,7 +800,7 @@ public class GameTest {
         check(game.guidance(Arrays.asList(3, 4), -1, game.moves()).contains("6♠"));
         check(game.guidance(Arrays.asList(5, 5), -1, game.moves()).contains("Perlu 3 kartu"));
         check(game.guidance(Arrays.asList(5, 18), -1, game.moves()).contains("Pembuka"));
-        check(game.guidance(Arrays.asList(JOKER, JOKER), -1, game.moves()).contains("satu joker"));
+        check(game.guidance(Arrays.asList(JOKER, JOKER, JOKER), -1, game.moves()).contains("jangkar"));
         game.hands.get(0).removeAll(Collections.singleton(JOKER));
         game.opened[0] = true;
         game.table.add(new Group(Arrays.asList(11, 12, 0), true, -1));
@@ -1087,12 +1089,77 @@ public class GameTest {
         Move suggested = hint(hintGame.moves());
         check(!suggested.group.run && suggested.cards.size() == 3
                 && suggested.cards.contains(1));
-        // Seri baru tetap maksimal satu joker.
+        // Seri baru joker bebas juga (detail di seriJokerBebas2341).
         Game run = deal(1, 2, JOKER, JOKER_BLACK, 11);
-        check(run.moves().stream().noneMatch(m -> m.target < 0 && m.group.run
+        check(run.moves().stream().anyMatch(m -> m.target < 0 && m.group.run
                 && m.cards.contains(JOKER) && m.cards.contains(JOKER_BLACK)));
     }
 
+
+    // BangBoss 29 Des 2026 23:41 WIB: "5 - joker - joker - 8 , boleh
+    // / 5 - joker - joker - joker - 9 , boleh". Seri baru joker bebas
+    // selama urutan sah, total maks 5 sekali turun. 5♠=4, 8♠=7, 9♠=8.
+    private static void seriJokerBebas2341() {
+        // Contoh persis 1: 5♠ ★ ★ 8♠ (joker = 6♠, 7♠).
+        Game ex1 = deal(4, 7, JOKER, JOKER_BLACK, 40);
+        Move m1 = null;
+        for (Move m : ex1.moves())
+            if (m.target < 0 && m.group.run
+                    && m.cards.equals(Arrays.asList(4, 7, JOKER, JOKER_BLACK))) m1 = m;
+        check(m1 != null && m1.group.faces.equals(Arrays.asList(4, 5, 6, 7))
+                && m1.group.jokers.keySet().equals(new HashSet<>(Arrays.asList(5, 6))));
+        ex1.play(m1);
+        check(ex1.table.size() == 1 && ex1.table.get(0).faces.size() == 4);
+        // Contoh persis 2: 5♠ ★ ★ ★ 9♠ (joker = 6♠, 7♠, 8♠).
+        Game ex2 = deal(4, 8, JOKER, JOKER_BLACK, WILD_ACE, 40);
+        check(ex2.moves().stream().anyMatch(m -> m.target < 0 && m.group.run
+                && m.cards.equals(Arrays.asList(4, 8, JOKER, WILD_ACE, JOKER_BLACK))
+                && m.group.faces.equals(Arrays.asList(4, 5, 6, 7, 8))
+                && m.group.jokers.keySet().equals(new HashSet<>(Arrays.asList(5, 6, 7)))));
+        // Seri 6 kartu ditolak walau urutan sah: open maks 5 tetap.
+        Game six = deal(4, 5, 6, 7, 8, 9, 40);
+        check(six.moves().stream().noneMatch(m -> m.target < 0 && m.cards.size() > 5));
+        Game sixJoker = deal(4, 9, JOKER, JOKER_BLACK, WILD_ACE, JOKER, 40);
+        check(sixJoker.moves().stream().noneMatch(m -> m.target < 0 && m.group.run
+                && m.cards.size() > 5));
+        // Semua joker bukan seri (tanpa jangkar): hanya Pok ★.
+        Game allJoker = deal(JOKER, JOKER_BLACK, WILD_ACE, 40);
+        allJoker.opened[0] = true;
+        check(allJoker.moves().stream().noneMatch(m -> m.target < 0 && m.group.run
+                && m.cards.stream().allMatch(c -> c >= JOKER)));
+        check(allJoker.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.size() == 3));
+        check(allJoker.guidance(Arrays.asList(JOKER, WILD_ACE, JOKER_BLACK),
+                -1, allJoker.moves()).contains("Pok")
+                || allJoker.moves().stream().anyMatch(m -> m.cards.size() == 3));
+        // Satu kartu + joker-joker: semua penempatan sah ditawarkan.
+        // 5♠ ★ ★ -> 3-4-5, 4-5-6, 5-6-7 (joker di bawah, mengapit,
+        // di atas), pemain memilih lewat picker.
+        Game anchor = deal(4, JOKER, JOKER_BLACK, 40);
+        Set<List<Integer>> placements = new HashSet<>();
+        for (Move m : anchor.moves())
+            if (m.target < 0 && m.group.run
+                    && m.cards.equals(Arrays.asList(4, JOKER, JOKER_BLACK)))
+                placements.add(m.group.faces);
+        check(placements.equals(new HashSet<>(Arrays.asList(
+                Arrays.asList(2, 3, 4), Arrays.asList(3, 4, 5),
+                Arrays.asList(4, 5, 6)))));
+        check(anchor.guidance(Arrays.asList(4, JOKER, JOKER_BLACK),
+                -1, anchor.moves()).contains("pilihan"));
+        // Sambung seri maks 2 kartu tetap, boleh 2 joker.
+        Game sambung = onTable(true, Arrays.asList(4, 5, 6), JOKER, JOKER_BLACK, 40);
+        check(sambung.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.equals(Arrays.asList(JOKER, JOKER_BLACK))));
+        check(sambung.moves().stream().noneMatch(m -> m.target == 0
+                && m.cards.size() > 2));
+        // Petunjuk hemat joker: seri plain ada, joker tidak disarankan;
+        // tanpa seri plain, saran tidak membuang joker berlebih.
+        Game hintPlain = deal(4, 5, 6, JOKER, JOKER_BLACK, 40);
+        check(hint(hintPlain.moves()).cards.equals(Arrays.asList(4, 5, 6)));
+        Game hintJoker = deal(4, 5, JOKER, JOKER_BLACK, WILD_ACE, 40);
+        Move suggested = hint(hintJoker.moves());
+        check(suggested.group.run && suggested.cards.size() == 3);
+    }
 
     // BangBoss 28 Dec 2026 14:06 WIB, meja sama seperti bug Pok 7:
     // "untuk 1 kartu joker, harusnya muncul semua pilihan seri, karna
@@ -1199,6 +1266,7 @@ public class GameTest {
         pokScreenshot1404();
         pokAturanBaru2308();
         pokJokerBebas2313();
+        seriJokerBebas2341();
         jokerTunggalSemuaPilihan();
         petunjukJoker();
         seriPenuh();
