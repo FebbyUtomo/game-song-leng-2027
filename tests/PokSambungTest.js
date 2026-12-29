@@ -21,7 +21,7 @@ const recapTable = extract('recapTable');
 const nextFirstPlayer = extract('nextFirstPlayer');
 const subsetMoveFor = extract('subsetMoveFor');
 global.faceOf = extract('faceOf');
-const duplicatePokGuide = extract('duplicatePokGuide');
+const pokGuide = extract('pokGuide');
 const groupLabel = extract('groupLabel');
 const handCardState = extract('handCardState');
 const faceOf = extract('faceOf');
@@ -58,7 +58,7 @@ for (const joker of [52, 54, 53]) {
   assert(text.includes('Siap') && /[★☆]/.test(text), text);
 }
 text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 3, opened: true});
-assert(text.includes('2 kartu sama angka + joker'), text);
+assert(text.includes('3–5 kartu sama angka sekali turun, lambang boleh dobel'), text);
 
 // Sambung ke tumpukan seri 5 kartu sah dan menghasilkan 6 kartu.
 const stackJoin = {cards: [45], target: 0, label: '6♠  ★7♠  8♠  9♠  10♠  J♠'};
@@ -83,7 +83,7 @@ assert(text.includes('tanpa batas total lima') && !text.includes('penuh'), text)
 
 // Open seri baru lebih dari 5 kartu sekali turun ditolak dengan pesan jelas.
 text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 6, opened: true});
-assert(text.includes('Open seri baru maksimal 5 kartu'), text);
+assert(text.includes('Open kelompok baru maksimal 5 kartu'), text);
 
 // Tanpa target, sambung sah disebut kelompok tujuannya.
 valid = matchesFor([joinMove], hand, new Set([2]), -1);
@@ -206,15 +206,26 @@ assert(text.startsWith('Pok bisa turun: pilih 7♠') && text.includes('lepas kar
 text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 5, opened: true, subset: text});
 assert(text.startsWith('Pok bisa turun'), text);
 assert.strictEqual(subsetMoveFor(pokSubsetMoves, [6, 32, 52]), '');
-// Screenshot 29 Des 23:05 WIB: 2♠ 2♠ 2♥ terpilih, tidak ada langkah,
-// panduan wajib menyebut lambang dobel sebagai alasan Pok gagal.
-text = duplicatePokGuide([1, 1, 14]);
-assert.strictEqual(text, 'Pok 2 belum bisa: lambang harus berbeda, '
-  + '2♠-nya dobel. Pok sah butuh 2♠ 2♥ 2♣/2♦.');
-text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 3,
-  opened: true, duplicatePok: text});
-assert(text.includes('2♠-nya dobel'), text);
-assert.strictEqual(duplicatePokGuide([1, 14, 27]), '');
+// Aturan Pok baru 29 Des 23:08 WIB: 3-5 kartu angka sama sekali
+// turun, lambang boleh dobel. 2♠ 2♠ 2♥ (screenshot 23:05) sah,
+// jadi panduan tidak menyalahkan apa pun; alasan gagal yang benar
+// hanya kurang dari 3, lebih dari 5, atau joker lebih dari satu.
+assert.strictEqual(pokGuide([1, 1, 14]), '');
+assert(pokGuide([1, 1]).includes('perlu minimal 3 kartu'));
+assert(pokGuide([1, 1, 14, 14, 27, 40]).includes('maksimal 5 kartu sekali turun'));
+assert(pokGuide([1, 14, 52, 53]).includes('maksimal satu joker'));
+assert.strictEqual(pokGuide([1, 14, 27]), '');
+text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 2,
+  opened: true, pok: pokGuide([1, 1])});
+assert(text.includes('perlu minimal 3 kartu'), text);
+// Dua Pok angka sama di meja: kartu tunggal dapat dua pilihan Pok.
+const twoPokMoves = [
+  {cards: [4], target: 1, kind: 'pok', label: '5♠  5♥  5♣  5♠'},
+  {cards: [4], target: 2, kind: 'pok', label: '5♠  5♥  5♦  5♠'}];
+valid = matchesFor(twoPokMoves, [4, 40], new Set([0]), -1);
+assert.strictEqual(valid.length, 2, 'kartu tunggal harus dapat picker dua Pok');
+text = guidanceFor({valid, targetGroup: -1, selectedCount: 1, opened: true});
+assert(text.startsWith('2 pilihan:'), text);
 // Gambar hasil screenshot 14:02 WIB: Febby -20, Dewi -21, Ayu -23,
 // Bima -30, Citra -41, Ronde 1 dari 3, Lawan komputer.
 const finish = Date.parse('2026-12-28T07:02:00Z');

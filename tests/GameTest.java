@@ -123,15 +123,15 @@ public class GameTest {
         Game two = onTable(true, Arrays.asList(13, 14, 15), 16, 17, 40);
         check(two.moves().stream().anyMatch(m -> m.target == 0 && m.cards.equals(Arrays.asList(16, 17))));
 
+        // Isi Pok maks 2 kartu sekali turun (29 Des 23:08 WIB): Pok 7
+        // empat kartu + tangan 7♠7♥ -> isi 1 atau 2 kartu, tanpa batas
+        // total Pok.
         Game set = onTable(false, Arrays.asList(6, 19, 32, 45), 6, 19);
-        check(set.moves().size() == 2);
+        check(set.moves().size() == 3);
         set.play(hint(set.moves()));
-        check(set.turn == 1 && set.hands.get(0).size() == 1);
-        check(!set.table.get(0).accepts(6) && set.table.get(0).accepts(19));
-        set.opened[1] = true;
-        set.hands.set(1, new ArrayList<>(Arrays.asList(19)));
-        set.play(hint(set.moves()));
-        check(set.table.get(0).faces.size() == 6 && set.points(1) == 50);
+        check(set.over && set.hands.get(0).isEmpty() && set.points(0) == 50);
+        check(set.table.get(0).faces.size() == 6
+                && set.table.get(0).accepts(6) && set.table.get(0).accepts(19));
 
         Game old = onTable(true, middle, 3, 7, 10);
         old.table.add(new Group(Arrays.asList(10, 23, 36), false, -1));
@@ -198,7 +198,7 @@ public class GameTest {
         for (Move m : open6.moves())
             check(m.target >= 0 || !m.group.run || m.group.faces.size() <= MAX_OPEN_RUN);
         check(open6.guidance(Arrays.asList(1, 2, 3, 4, 5, 6), -1, open6.moves())
-                .contains("Open seri baru maksimal 5 kartu"));
+                .contains("Open kelompok baru maksimal 5 kartu"));
         // Seri penuh = 2..As atau As..K, 13 kartu, terkunci (detail di
         // seriPenuh()). Dari 2..K satu As melengkapinya jadi 13; tidak
         // ada kartu ke-14 dan As kedua tidak bisa masuk di ujung lain.
@@ -518,13 +518,17 @@ public class GameTest {
             song.opened[0] = true;
             song.play(hint(song.moves()));
             check(song.over && song.points(0) == 100);
-            // Dua kartu sama persis + joker bukan pok (lambang harus beda),
-            // dan satu kartu + joker + nilai lain juga bukan pok.
-            for (Game invalid : Arrays.asList(deal(6, 6, joker, 40), deal(6, 20, joker, 40))) {
-                invalid.opened[0] = true;
-                for (Move m : invalid.moves())
-                    check(m.target >= 0 || m.group.run || !m.cards.contains(joker));
-            }
+            // Dua kartu sama persis + joker sekarang sah jadi pok
+            // (lambang boleh dobel, 29 Des 23:08 WIB); angka campur
+            // + joker tetap bukan pok.
+            Game dobel = deal(6, 6, joker, 40);
+            dobel.opened[0] = true;
+            check(dobel.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                    && m.cards.equals(Arrays.asList(6, 6, joker))));
+            Game invalid = deal(6, 20, joker, 40);
+            invalid.opened[0] = true;
+            for (Move m : invalid.moves())
+                check(m.target >= 0 || m.group.run || !m.cards.contains(joker));
         }
     }
 
@@ -795,7 +799,7 @@ public class GameTest {
     private static void feedback() {
         Game game = deal(3, 4, 5, 5, 18, JOKER, JOKER);
         check(game.guidance(Arrays.asList(3, 4), -1, game.moves()).contains("6♠"));
-        check(game.guidance(Arrays.asList(5, 5), -1, game.moves()).contains("sama persis"));
+        check(game.guidance(Arrays.asList(5, 5), -1, game.moves()).contains("Perlu 3 kartu"));
         check(game.guidance(Arrays.asList(5, 18), -1, game.moves()).contains("Pembuka"));
         check(game.guidance(Arrays.asList(JOKER, JOKER), -1, game.moves()).contains("satu joker"));
         game.hands.get(0).removeAll(Collections.singleton(JOKER));
@@ -910,8 +914,8 @@ public class GameTest {
     // "kartu 7 harusnya bisa POK tapi ga bisa turun". Meja: 5♥6♥7♥,
     // J♥Q♥K♥, A♥2♥3♥4♥5♥, ★7♠8♠9♠10♠, 3♠4♠★5♠6♠. Tangan 17 kartu
     // termasuk 7♠ 7♠ 7♣ ★ A♠★ yang terpilih semua (5 kartu), tombol
-    // Turunkan mati. Pok sahnya 7♠+7♣+satu joker (lambang harus beda,
-    // jadi 7♠ dobel bukan pok); guidance wajib menunjuk subset itu.
+    // Turunkan mati. Guidance wajib menunjuk subset pok sah di dalam
+    // pilihan itu.
     private static void pokScreenshot1404() {
         Game game = deal(27, 40, 41, 4, 43, 6, 6, 32, 33, 46, 9, 10, 49, 38, 51, JOKER, WILD_ACE);
         game.opened[0] = true;
@@ -926,9 +930,11 @@ public class GameTest {
         game.table.add(jokerRun2);
         Move pok = null;
         for (Move m : game.moves()) {
-            check(!m.cards.equals(Arrays.asList(6, 6, 32)));
             if (m.target < 0 && !m.group.run && m.cards.equals(Arrays.asList(6, 32, JOKER))) pok = m;
         }
+        // Lambang dobel sekarang sah: 7♠ 7♠ 7♣ juga pok yang bisa turun.
+        check(game.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.equals(Arrays.asList(6, 6, 32))));
         check(pok != null);
         check(game.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
                 && m.cards.equals(Arrays.asList(6, 32, WILD_ACE))));
@@ -941,22 +947,80 @@ public class GameTest {
     }
 
 
-    // BangBoss 29 Dec 2026 23:05 WIB, Lawan komputer Ronde 2/3:
-    // tangan 2♠ 2♠ 2♥ 7♣ 10♣ Q♠, tiga 2 terpilih, panduan hanya
-    // "Tak ada langkah". Pok memang tidak sah (lambang harus beda,
-    // 2♠ dobel) — panduan wajib menyebut alasannya persis.
-    private static void pokDuplikatScreenshot2305() {
-        Game game = deal(1, 1, 14, 32, 35, 11);
-        game.opened[0] = true;
-        check(game.moves().isEmpty());
-        String guide = game.guidance(Arrays.asList(1, 1, 14), -1, game.moves());
-        check(guide.equals("Pok 2 belum bisa: lambang harus berbeda, "
-                + "2♠-nya dobel. Pok sah butuh 2♠ 2♥ 2♣/2♦."));
-        // Subset sah tetap menang atas penjelasan duplikat.
-        Game subset = deal(6, 6, 32, JOKER);
-        subset.opened[0] = true;
-        check(subset.guidance(Arrays.asList(6, 6, 32, JOKER), -1, subset.moves())
-                .startsWith("Pok bisa turun"));
+    // BangBoss 29 Dec 2026 23:08 WIB: "inti untuk POK itu angkanya
+    // harus sama minimal 3 kartu maksimal 5 kartu sekali turun, kalo
+    // sudah turun bisa juga diisi sama kartu dengan angka sama
+    // maksimal 2 kartu tiap 1 turun, kalo 3 kartu open pok dek
+    // terpisah, jadi ada 2 POK dengan angka sama."
+    private static void pokAturanBaru2308() {
+        // Screenshot 23:05 WIB persis: 2♠ 2♠ 2♥ 7♣ 10♣ Q♠. Lambang
+        // dobel sekarang sah, tiga 2 itu bisa open Pok baru.
+        Game shot = deal(1, 1, 14, 32, 35, 11);
+        shot.opened[0] = true;
+        Move open = null;
+        for (Move m : shot.moves())
+            if (m.target < 0 && !m.group.run && m.cards.equals(Arrays.asList(1, 1, 14))) open = m;
+        check(open != null);
+        shot.play(open);
+        check(shot.table.size() == 1 && shot.table.get(0).faces.equals(Arrays.asList(1, 1, 14)));
+        // Pok 5 kartu sekali turun sah; 6 kartu ditolak + panduan benar.
+        Game pok5 = deal(1, 1, 14, 27, 40, 11);
+        pok5.opened[0] = true;
+        check(pok5.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.equals(Arrays.asList(1, 1, 14, 27, 40))));
+        Game pok6 = deal(1, 1, 14, 14, 27, 40, 11);
+        pok6.opened[0] = true;
+        check(pok6.moves().stream().noneMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.size() > MAX_OPEN_POK));
+        check(pok6.guidance(Arrays.asList(1, 1, 14, 14, 27, 40), -1, pok6.moves())
+                .contains("Pok 2 maksimal 5 kartu sekali turun"));
+        // Kurang dari 3: panduan menyebut minimalnya, bukan lambang.
+        check(pokGuide(Arrays.asList(1, 1)).contains("perlu minimal 3 kartu"));
+        check(pokGuide(Arrays.asList(1, 1, 14)).isEmpty());
+        // Isi Pok yang sudah turun: 1 dan 2 kartu sah, 3 sekaligus tidak.
+        Game fill = onTable(false, Arrays.asList(1, 14, 27), 1, 40, 14, 11);
+        check(fill.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.equals(Collections.singletonList(1))));
+        Move two = null;
+        for (Move m : fill.moves())
+            if (m.target == 0 && m.cards.equals(Arrays.asList(1, 40))) two = m;
+        check(two != null && two.extended.faces.size() == 5);
+        check(fill.moves().stream().noneMatch(m -> m.target == 0 && m.cards.size() > MAX_POK_FILL));
+        check(fill.guidance(Arrays.asList(1, 14, 40), 0, fill.moves())
+                .contains("Isi Pok maksimal 2 kartu sekali turun"));
+        fill.play(two);
+        check(fill.table.get(0).faces.size() == 5);
+        // Open Pok kedua angka sama terpisah sah berdampingan dengan
+        // Pok lama, dan opsi isi Pok lama tetap ditawarkan juga.
+        Game second = onTable(false, Arrays.asList(1, 14, 27), 1, 1, 14, 11);
+        check(second.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                && m.cards.equals(Arrays.asList(1, 1, 14))));
+        check(second.moves().stream().anyMatch(m -> m.target == 0
+                && m.cards.equals(Arrays.asList(1, 1))));
+        Move separate = null;
+        for (Move m : second.moves())
+            if (m.target < 0 && m.cards.equals(Arrays.asList(1, 1, 14))) separate = m;
+        second.play(separate);
+        check(second.table.size() == 2 && !second.table.get(0).run && !second.table.get(1).run);
+        // Kartu tunggal menghadapi dua Pok angka sama: dua tujuan Pok
+        // ditawarkan (picker), seri tidak ikut (prioritas Pok tetap).
+        Game twoPoks = onTable(true, Arrays.asList(5, 6, 7, 8, 9, 10), 4, 40);
+        twoPoks.table.get(0).jokers.put(9, JOKER);
+        twoPoks.table.add(new Group(Arrays.asList(4, 17, 30), false, -1));
+        twoPoks.table.add(new Group(Arrays.asList(4, 17, 43), false, -1));
+        List<Move> single = new ArrayList<>();
+        for (Move m : twoPoks.moves())
+            if (m.cards.equals(Collections.singletonList(4))) single.add(m);
+        check(single.size() == 2 && single.get(0).target == 1 && single.get(1).target == 2);
+        check(twoPoks.guidance(Collections.singletonList(4), -1, twoPoks.moves())
+                .startsWith("2 pilihan:"));
+        // Joker Pok tetap sah, termasuk melengkapi lambang dobel.
+        for (int joker : new int[]{JOKER, JOKER_BLACK, WILD_ACE}) {
+            Game pok = deal(1, 1, joker, 11);
+            pok.opened[0] = true;
+            check(pok.moves().stream().anyMatch(m -> m.target < 0 && !m.group.run
+                    && m.cards.equals(Arrays.asList(1, 1, joker))));
+        }
     }
 
 
@@ -1063,7 +1127,7 @@ public class GameTest {
         matikanKartu();
         prioritasPok();
         pokScreenshot1404();
-        pokDuplikatScreenshot2305();
+        pokAturanBaru2308();
         jokerTunggalSemuaPilihan();
         petunjukJoker();
         seriPenuh();

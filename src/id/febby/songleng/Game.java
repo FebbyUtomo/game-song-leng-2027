@@ -21,6 +21,16 @@ final class Game implements Serializable {
     // Ace can be added at the other end, so a 14-card run never forms.
     static final int MAX_OPEN_RUN = 5;
     static final int MAX_RUN_LENGTH = 13;
+    // Pok (BangBoss, 29 Dec 2026 23:08 WIB): "inti untuk POK itu
+    // angkanya harus sama minimal 3 kartu maksimal 5 kartu sekali
+    // turun, kalo sudah turun bisa juga diisi sama kartu dengan angka
+    // sama maksimal 2 kartu tiap 1 turun, kalo 3 kartu open pok dek
+    // terpisah, jadi ada 2 POK dengan angka sama." Suits may repeat
+    // (2♠+2♠+2♥ is a legal pok); a pok on the table is filled with
+    // 1-2 same-rank cards per turn, with no artificial total cap; and
+    // a second pok of the same rank may open separately beside it.
+    static final int MAX_OPEN_POK = 5;
+    static final int MAX_POK_FILL = 2;
     // Printed jokers (BangBoss, 28 Dec 2026 14:24 WIB): the four
     // physical jokers are two JOKER WARNA (coloured) and two JOKER
     // HITAM (black), each with a real joker picture on its face, not
@@ -236,7 +246,7 @@ final class Game implements Serializable {
             if (card >= JOKER) return expanded;
             if (!expanded && faces.contains(card)) return false;
             int first = faces.get(0);
-            if (!run) return first % 13 == card % 13 && Collections.frequency(faces, card) < 2;
+            if (!run) return first % 13 == card % 13 && (expanded || Collections.frequency(faces, card) < 2);
             if (first / 13 != card / 13 || faces.size() >= MAX_RUN_LENGTH) return false;
             int low = first % 13;
             int next = low + faces.size();
@@ -316,9 +326,12 @@ final class Game implements Serializable {
             }
             if (full) return "Kelompok penuh. Pilih kelompok lain.";
             if (expanded && hasJoker(hand))
-                return run ? "Joker bisa mengisi ujung seri." : "Sambung satu kartu senilai atau joker.";
+                return run ? "Joker bisa mengisi ujung seri."
+                        : "Isi Pok dengan 1–2 kartu bernilai " + RANKS[faces.get(0) % 13] + " atau joker.";
             if (ends.isEmpty()) return "Tak ada kartu di tanganmu yang bisa menyambung.";
-            if (!run) return "Sambung satu kartu bernilai " + RANKS[faces.get(0) % 13] + ".";
+            if (!run) return expanded
+                    ? "Isi Pok dengan 1–2 kartu bernilai " + RANKS[faces.get(0) % 13] + "."
+                    : "Sambung satu kartu bernilai " + RANKS[faces.get(0) % 13] + ".";
             return "Sambung dengan " + ends.get(0) + (ends.size() == 2 ? " atau " + ends.get(1) : "") + ".";
         }
     }
@@ -384,37 +397,46 @@ final class Game implements Serializable {
             }
         }
         if (sets) {
+            // Pok baru: 3-5 kartu angka sama sekali turun, lambang
+            // boleh dobel. Joker melengkapi Pok (maksimal satu joker
+            // per kelompok baru): 2-4 kartu sama angka + 1 joker.
             for (int rank = 0; rank < 13; rank++) {
-                for (int omit = -1; omit < 4; omit++) {
-                    List<Integer> same = new ArrayList<>();
-                    for (int suit = 0; suit < 4; suit++) {
-                        if (suit == omit) continue;
-                        int card = suit * 13 + rank;
-                        if (hand.contains(card)) same.add(card);
-                    }
-                    if (same.size() == (omit == -1 ? 4 : 3))
-                        moves.add(new Move(new Group(same, false, -1)));
-                }
-                // Pok joker (BangBoss, 28 Dec 2026): a joker completes two
-                // same-rank cards of different suits into a three-card pok.
-                // Like a joker sambung into a pok, it is stored as its
-                // physical card, not bound to one represented suit, so a
-                // real card of any missing suit can still sambung later.
-                if (!wild) continue;
-                for (int first = 0; first < 4; first++) {
-                    for (int second = first + 1; second < 4; second++) {
-                        if (!hand.contains(first * 13 + rank)
-                                || !hand.contains(second * 13 + rank)) continue;
+                List<Integer> same = new ArrayList<>();
+                for (int card : hand) if (card < JOKER && card % 13 == rank) same.add(card);
+                if (same.size() < 2) continue;
+                Set<List<Integer>> seen = new HashSet<>();
+                List<List<Integer>> subsets = new ArrayList<>();
+                pokSubsets(same, 0, new ArrayList<>(), subsets, seen);
+                for (List<Integer> subset : subsets) {
+                    if (subset.size() >= 3)
+                        moves.add(new Move(new Group(subset, false, -1)));
+                    if (wild && subset.size() <= MAX_OPEN_POK - 1)
                         for (int joker : new int[]{JOKER, JOKER_BLACK, WILD_ACE}) {
                             if (!hand.contains(joker)) continue;
-                            moves.add(new Move(new Group(Arrays.asList(
-                                    first * 13 + rank, second * 13 + rank, joker), false, -1)));
+                            List<Integer> faces = new ArrayList<>(subset);
+                            faces.add(joker);
+                            moves.add(new Move(new Group(faces, false, -1)));
                         }
-                    }
                 }
             }
         }
         return moves;
+    }
+
+    // Every distinct multiset of 2..5 same-rank cards in hand (suits
+    // may repeat, so identical faces from the two decks collapse into
+    // one subset per multiset, not one per physical choice).
+    private static void pokSubsets(List<Integer> same, int index,
+                                   List<Integer> current, List<List<Integer>> out,
+                                   Set<List<Integer>> seen) {
+        if (current.size() >= 2 && seen.add(new ArrayList<>(current)))
+            out.add(new ArrayList<>(current));
+        if (current.size() == MAX_OPEN_POK) return;
+        for (int i = index; i < same.size(); i++) {
+            current.add(same.get(i));
+            pokSubsets(same, i + 1, current, out, seen);
+            current.remove(current.size() - 1);
+        }
     }
 
     private static void addWildRuns(List<Move> moves, List<Integer> hand, List<Integer> run, int replacement) {
@@ -431,7 +453,13 @@ final class Game implements Serializable {
         if (left.size() < 3 || failed.contains(left)) return false;
         for (Move candidate : candidates) {
             if (groups.isEmpty() ? !candidate.group.run : !candidate.cards.contains(left.get(0))) continue;
-            if (!left.containsAll(candidate.cards)) continue;
+            // Multiplicity matters: a pok may hold the same face twice
+            // (two decks), so containsAll is not enough.
+            boolean fits = true;
+            for (int card : new HashSet<>(candidate.cards))
+                fits &= Collections.frequency(left, card)
+                        >= Collections.frequency(candidate.cards, card);
+            if (!fits) continue;
             List<Integer> rest = new ArrayList<>(left);
             for (Integer card : candidate.cards) rest.remove(card);
             groups.add(candidate.group);
@@ -462,6 +490,26 @@ final class Game implements Serializable {
                     group.runExtensions(options, i, hand);
                     continue;
                 }
+                if (!group.run && expandedExtensions) {
+                    // Isi Pok: 1-2 kartu angka sama (joker ikut
+                    // mewakili angka itu) per satu kali turun. Pok
+                    // kedua angka sama tetap bisa dibuka terpisah
+                    // lewat newGroups di atas; pemain yang memilih.
+                    List<Integer> fillers = new ArrayList<>();
+                    for (int card : hand)
+                        if (card >= JOKER || card % 13 == group.faces.get(0) % 13)
+                            fillers.add(card);
+                    Set<List<Integer>> seen = new HashSet<>();
+                    for (int a = 0; a < fillers.size(); a++) {
+                        List<Integer> one = Collections.singletonList(fillers.get(a));
+                        if (seen.add(one)) addPokFill(options, i, group, one);
+                        for (int b = a + 1; b < fillers.size(); b++) {
+                            List<Integer> two = Arrays.asList(fillers.get(a), fillers.get(b));
+                            if (seen.add(two)) addPokFill(options, i, group, two);
+                        }
+                    }
+                    continue;
+                }
                 for (int card : hand) {
                     if (!group.accepts(card, expandedExtensions)) continue;
                     List<Integer> row = new ArrayList<>(group.faces);
@@ -479,7 +527,9 @@ final class Game implements Serializable {
             // Example: 5♠ alone with a pok 5♠5♥5♣ on the table enters
             // the pok; it may only sambung the run together with its
             // sequence partner (4♠+5♠ below, or 5♠+6♠ above). A lone
-            // card with no matching pok may still extend a run.
+            // card with no matching pok may still extend a run. With
+            // two poks of the same rank on the table the card keeps
+            // both pok destinations and the picker asks which one.
             // Correction 28 Dec 2026 14:06 WIB: a lone JOKER is exempt —
             // "untuk 1 kartu joker, harusnya muncul semua pilihan seri,
             // karna joker bisa masuk kemana saja". Every legal run end
@@ -497,6 +547,15 @@ final class Game implements Serializable {
             }
         }
         return options;
+    }
+
+    private static void addPokFill(List<Move> options, int target, Group group,
+                                   List<Integer> played) {
+        List<Integer> row = new ArrayList<>(group.faces);
+        row.addAll(played);
+        Group extended = new Group(row, false, -1);
+        extended.jokers.putAll(group.jokers);
+        options.add(new Move(target, extended, played));
     }
 
     static Move hint(List<Move> options) {
@@ -523,27 +582,30 @@ final class Game implements Serializable {
         return best;
     }
 
-    static String duplicatePokGuide(List<Integer> cards) {
+    // Why a same-rank selection is not a pok (29 Dec 2026 rules):
+    // fewer than 3 cards, more than 5 at once, or more than one
+    // joker. Duplicate suits are fine now, so they are never blamed.
+    static String pokGuide(List<Integer> cards) {
         List<Integer> plain = new ArrayList<>();
-        for (int card : cards) if (card < JOKER) plain.add(card);
-        if (plain.size() < 3 || plain.size() != cards.size()) return "";
-        int rank = plain.get(0) % 13;
-        boolean[] suits = new boolean[4];
-        int duplicate = -1;
-        for (int card : plain) {
-            if (card % 13 != rank) return "";
-            if (suits[card / 13]) duplicate = card;
-            suits[card / 13] = true;
+        int wild = 0;
+        for (int card : cards) {
+            if (card < JOKER) plain.add(card);
+            else wild++;
         }
-        if (duplicate < 0) return "";
-        String rankLabel = face(duplicate).substring(0, face(duplicate).length() - 1);
-        List<String> present = new ArrayList<>(), missing = new ArrayList<>();
-        for (int suit = 0; suit < 4; suit++)
-            (suits[suit] ? present : missing).add(face(suit * 13 + rank));
-        return "Pok " + rankLabel + " belum bisa: lambang harus berbeda, "
-                + face(duplicate) + "-nya dobel. Pok sah butuh "
-                + String.join(" ", present)
-                + (missing.isEmpty() ? "." : " " + String.join("/", missing) + ".");
+        if (plain.isEmpty()) return "";
+        int rank = plain.get(0) % 13;
+        for (int card : plain) if (card % 13 != rank) return "";
+        String rankLabel = RANKS[rank];
+        if (cards.size() > MAX_OPEN_POK)
+            return "Pok " + rankLabel + " maksimal 5 kartu sekali turun. "
+                    + "Pilih 3–5 kartu saja, sisanya isi Pok di meja maksimal 2 kartu per giliran.";
+        if (wild > 1)
+            return "Pok baru maksimal satu joker. Pilih 3–5 kartu angka "
+                    + rankLabel + " dengan paling banyak satu joker.";
+        if (cards.size() < 3)
+            return "Pok " + rankLabel + " perlu minimal 3 kartu angka sama sekali turun"
+                    + (wild == 1 ? " (joker sudah dihitung satu)." : ", atau 2 kartu + 1 joker.");
+        return "";
     }
 
     String guidance(List<Integer> cards, int target, List<Move> options) {
@@ -551,21 +613,25 @@ final class Game implements Serializable {
             Group group = table.get(target);
             if (group.fullRun())
                 return "Seri penuh (2–As atau As–K) sudah terkunci, tidak bisa disambung. Pilih kelompok lain.";
-            if (cards.size() > 1 && !group.run) return "Sambung satu kartu senilai saja.";
             if (cards.size() > 1 && !expandedExtensions) return "Meja versi lama: sambung satu kartu saja.";
+            if (cards.size() > 2 && !group.run)
+                return "Isi Pok maksimal 2 kartu sekali turun. Tiga kartu atau lebih bisa dibuka jadi Pok baru terpisah (3–5 kartu).";
             if (cards.size() > 2) return "Sambung maksimal dua kartu sekali giliran. Turunkan seri baru (maksimal 5 kartu) untuk tiga kartu atau lebih.";
-            if (cards.size() == 2) return "Pilih dua kartu urutan satu lambang di satu ujung seri saja: atas atau bawah, tidak bisa dibagi dua ujung.";
+            if (cards.size() == 2 && group.run) return "Pilih dua kartu urutan satu lambang di satu ujung seri saja: atas atau bawah, tidak bisa dibagi dua ujung.";
             return "No. " + (target + 1) + " · " + group.extensionGuide(hands.get(turn), expandedExtensions);
         }
-        if (expandedExtensions && cards.size() > MAX_OPEN_RUN)
-            return "Open seri baru maksimal 5 kartu sekali turun. Pilih 3–5 kartu, atau ketuk seri di meja untuk menyambung selebihnya.";
+        if (expandedExtensions && cards.size() > MAX_OPEN_RUN) {
+            String pok = pokGuide(cards);
+            return pok.isEmpty()
+                    ? "Open kelompok baru maksimal 5 kartu sekali turun, seri maupun Pok. Pilih 3–5 kartu, atau ketuk kelompok di meja untuk menyambung selebihnya."
+                    : pok;
+        }
         if (cards.isEmpty()) return opened[turn] ? "Buat kelompok baru atau pilih baris untuk menyambung."
                 : "Buka dengan 3+ kartu berurutan satu lambang.";
         // Screenshot 28 Dec 2026 14:04 WIB: 7♠ 7♠ 7♣ ★ A♠★ selected,
-        // Turunkan dead with only generic guidance. The legal pok inside
-        // that selection is 7♠+7♣+one joker (pok needs different suits;
-        // the duplicate 7♠ and second joker must be released). Point at
-        // the legal subset instead of leaving a dead button unexplained.
+        // Turunkan dead with only generic guidance. Point at the legal
+        // subset inside that selection instead of leaving a dead
+        // button unexplained.
         Move subset = null;
         for (Move move : options) {
             if (move.openingSong() || move.cards.size() >= cards.size()) continue;
@@ -587,18 +653,9 @@ final class Game implements Serializable {
             return "Sambung kelompok " + (subset.target + 1) + " bisa: pilih "
                     + played + " saja, lepas kartu lain yang terpilih.";
         }
-        // Screenshot 29 Dec 2026 23:05 WIB: 2♠ 2♠ 2♥ selected, no
-        // moves at all, guidance only said pass. A pok needs different
-        // suits, so the duplicate spade is exactly why it cannot open;
-        // say so (subset guidance above still wins when one exists).
-        String duplicatePok = duplicatePokGuide(cards);
-        if (!duplicatePok.isEmpty()) return duplicatePok;
         if (Collections.frequency(cards, JOKER) + Collections.frequency(cards, JOKER_BLACK)
                 + Collections.frequency(cards, WILD_ACE) > 1)
             return "Kelompok baru maksimal satu joker. Pilih baris untuk menyambung.";
-        for (int card : cards) {
-            if (Collections.frequency(cards, card) > 1) return "Kartu sama persis. Pilih satu " + face(card) + " saja.";
-        }
         // Lone joker (or any selection with several placements): name
         // every legal destination, never just the first (14:06 WIB).
         List<String> placements = new ArrayList<>();
@@ -614,12 +671,21 @@ final class Game implements Serializable {
                     + ". Tekan Sambung/Turunkan untuk memilih.";
         Move closest = null;
         for (Move move : options) {
-            if (move.group == null || move.openingSong() || !move.cards.containsAll(cards)) continue;
+            if (move.group == null || move.openingSong()) continue;
+            boolean inside = true;
+            for (int card : new HashSet<>(cards))
+                inside &= Collections.frequency(move.cards, card)
+                        >= Collections.frequency(cards, card);
+            if (!inside) continue;
             if (closest == null || move.cards.size() < closest.cards.size()
                     || (move.cards.size() == closest.cards.size() && hasJoker(closest.cards)
                     && !hasJoker(move.cards))) closest = move;
         }
         if (closest != null) return "Lengkapi menjadi " + closest.group.label();
+        // Pok only opens after the first run, so before that the
+        // opening guidance below wins over pok advice.
+        String pok = opened[turn] ? pokGuide(cards) : "";
+        if (!pok.isEmpty()) return pok;
         if (cards.size() == 1 && opened[turn])
             return hasJoker(cards) ? "Tidak ada posisi joker yang sesuai."
                     : "Kartu ini tidak bisa disambung. Pilih kartu lain.";
@@ -632,9 +698,7 @@ final class Game implements Serializable {
             sameRank &= c % 13 == first % 13;
         }
         if (!oneSuit && !opened[turn]) return "Pembuka harus berurutan dengan lambang sama.";
-        if (!oneSuit && !sameRank) return "Lambang berbeda? Semua nilai harus sama.";
-        if (!oneSuit && sameRank && hasJoker(cards))
-            return "Pok joker melengkapi dua kartu senilai berlambang berbeda. Pilih dua kartu sama angka + satu joker.";
+        if (!oneSuit && !sameRank) return "Angka campur tidak bisa jadi Pok. Pok itu 3–5 kartu angka sama sekali turun, lambang boleh dobel.";
         if (cards.size() < 3) return "Perlu 3 kartu. Pilihan ini tak bisa dilengkapi dari tanganmu.";
         return "Urutkan tanpa celah. As hanya di awal atau akhir.";
     }

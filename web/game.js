@@ -796,33 +796,33 @@ function subsetMoveFor(moves, selectedCards) {
   return 'Sambung kelompok ' + (best.target + 1)
     + ' bisa: lepas kartu lain yang terpilih, sisakan yang cocok.';
 }
-// Screenshot 29 Dec 2026 23:05 WIB: 2♠ 2♠ 2♥ selected, no moves,
-// guidance only said pass. A pok needs different suits; name the
-// duplicate instead of leaving the player guessing.
-function duplicatePokGuide(selectedCards) {
-  const plain = (selectedCards || []).filter(c => c < 52);
-  if (plain.length < 3 || plain.length !== selectedCards.length) return '';
+// Why a same-rank selection is not a pok (BangBoss, 29 Dec 2026
+// 23:08 WIB): pok is 3-5 same-rank cards at once, suits may repeat
+// (2♠+2♠+2♥ is legal), at most one joker in a new pok. Name the
+// real reason instead of leaving the player guessing.
+function pokGuide(selectedCards) {
+  const cards = selectedCards || [];
+  const plain = cards.filter(c => c < 52);
+  const wild = cards.length - plain.length;
+  if (!plain.length) return '';
   const rank = plain[0] % 13;
-  const suits = [false, false, false, false];
-  let duplicate = -1;
-  for (const card of plain) {
-    if (card % 13 !== rank) return '';
-    if (suits[Math.floor(card / 13)]) duplicate = card;
-    suits[Math.floor(card / 13)] = true;
-  }
-  if (duplicate < 0) return '';
-  const rankLabel = faceOf(duplicate).slice(0, -1);
-  const present = [], missing = [];
-  for (let suit = 0; suit < 4; suit++)
-    (suits[suit] ? present : missing).push(faceOf(suit * 13 + rank));
-  return 'Pok ' + rankLabel + ' belum bisa: lambang harus berbeda, '
-    + faceOf(duplicate) + '-nya dobel. Pok sah butuh '
-    + present.join(' ') + (missing.length ? ' ' + missing.join('/') : '') + '.';
+  if (plain.some(c => c % 13 !== rank)) return '';
+  const rankLabel = faceOf(plain[0]).slice(0, -1);
+  if (cards.length > 5)
+    return 'Pok ' + rankLabel + ' maksimal 5 kartu sekali turun. '
+      + 'Pilih 3–5 kartu saja, sisanya isi Pok di meja maksimal 2 kartu per giliran.';
+  if (wild > 1)
+    return 'Pok baru maksimal satu joker. Pilih 3–5 kartu angka '
+      + rankLabel + ' dengan paling banyak satu joker.';
+  if (cards.length < 3)
+    return 'Pok ' + rankLabel + ' perlu minimal 3 kartu angka sama sekali turun'
+      + (wild === 1 ? ' (joker sudah dihitung satu).' : ', atau 2 kartu + 1 joker.');
+  return '';
 }
 function guidanceFor(state) {
-  const {valid, targetGroup, selectedCount, opened, subset, duplicatePok} = state;
+  const {valid, targetGroup, selectedCount, opened, subset, pok} = state;
   if (!valid.length && subset) return subset;
-  if (!valid.length && duplicatePok) return duplicatePok;
+  if (!valid.length && pok) return pok;
   const extensions = [...new Set(valid.filter(m => m.target >= 0).map(m => m.target))];
   const fresh = valid.filter(m => m.target < 0);
   if (valid.length && extensions.length && targetGroup >= 0 && !extensions.includes(targetGroup))
@@ -842,15 +842,15 @@ function guidanceFor(state) {
     return 'Sambung kelompok ' + (extensions[0]+1) + ': ' + valid[0].label;
   if (valid.length) return 'Siap: ' + valid[0].label;
   if (selectedCount > 5)
-    return 'Open seri baru maksimal 5 kartu sekali turun. Pilih 3–5 kartu, ' +
-      'atau ketuk seri di meja untuk menyambung selebihnya.';
+    return 'Open kelompok baru maksimal 5 kartu sekali turun, seri maupun Pok. ' +
+      'Pilih 3–5 kartu, atau ketuk kelompok di meja untuk menyambung selebihnya.';
   if (targetGroup >= 0)
     return 'Kelompok ' + (targetGroup+1) + ' · Pilih kartu yang cocok untuk menyambung ' +
       '(1–2 kartu urutan di satu ujung seri saja, tanpa batas total lima).';
   if (!opened) return 'Buka dengan 3–5 kartu berurutan satu lambang.';
   if (selectedCount === 1 || selectedCount === 2)
     return 'Kartu ini tidak bisa disambung ke kelompok mana pun. Pilih kartu lain, atau 3+ kartu untuk pok/seri baru.';
-  return 'Buat seri, pok (3–4 kartu sama angka, atau 2 kartu sama angka + joker), atau ketuk kelompok untuk menyambung.';
+  return 'Buat seri, pok (3–5 kartu sama angka sekali turun, lambang boleh dobel), atau ketuk kelompok untuk menyambung.';
 }
 // Only a full run flips into one stacked card: exactly 2..Ace or
 // Ace..K, thirteen ranks ("penuh itu 2 - As , atau As - K", BangBoss
@@ -906,8 +906,8 @@ function update() {
   let text;
   if (!table.moves) text = 'Menunggu giliranmu…';
   else if (!table.moves.length) {
-    const duplicatePok = duplicatePokGuide([...selected].map(i => table.hand[i]));
-    text = duplicatePok ? duplicatePok + ' ' + passMessage(table) : passMessage(table);
+    const pok = pokGuide([...selected].map(i => table.hand[i]));
+    text = pok ? pok + ' ' + passMessage(table) : passMessage(table);
   }
   else {
     const valid = matches();
@@ -927,7 +927,7 @@ function update() {
       selectedCount: selected.size, opened: table.opened,
       subset: valid.length ? '' : subsetMoveFor(table.moves,
         [...selected].map(i => table.hand[i])),
-      duplicatePok: valid.length ? '' : duplicatePokGuide(
+      pok: valid.length ? '' : pokGuide(
         [...selected].map(i => table.hand[i]))});
     if (placements.length > 1 && focus >= 0 && valid.length)
       text += ' Joker bisa menjadi ' + placements.join(' atau ') + '.';
