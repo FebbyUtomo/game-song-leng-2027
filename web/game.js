@@ -796,9 +796,33 @@ function subsetMoveFor(moves, selectedCards) {
   return 'Sambung kelompok ' + (best.target + 1)
     + ' bisa: lepas kartu lain yang terpilih, sisakan yang cocok.';
 }
+// Screenshot 29 Dec 2026 23:05 WIB: 2♠ 2♠ 2♥ selected, no moves,
+// guidance only said pass. A pok needs different suits; name the
+// duplicate instead of leaving the player guessing.
+function duplicatePokGuide(selectedCards) {
+  const plain = (selectedCards || []).filter(c => c < 52);
+  if (plain.length < 3 || plain.length !== selectedCards.length) return '';
+  const rank = plain[0] % 13;
+  const suits = [false, false, false, false];
+  let duplicate = -1;
+  for (const card of plain) {
+    if (card % 13 !== rank) return '';
+    if (suits[Math.floor(card / 13)]) duplicate = card;
+    suits[Math.floor(card / 13)] = true;
+  }
+  if (duplicate < 0) return '';
+  const rankLabel = faceOf(duplicate).slice(0, -1);
+  const present = [], missing = [];
+  for (let suit = 0; suit < 4; suit++)
+    (suits[suit] ? present : missing).push(faceOf(suit * 13 + rank));
+  return 'Pok ' + rankLabel + ' belum bisa: lambang harus berbeda, '
+    + faceOf(duplicate) + '-nya dobel. Pok sah butuh '
+    + present.join(' ') + (missing.length ? ' ' + missing.join('/') : '') + '.';
+}
 function guidanceFor(state) {
-  const {valid, targetGroup, selectedCount, opened, subset} = state;
+  const {valid, targetGroup, selectedCount, opened, subset, duplicatePok} = state;
   if (!valid.length && subset) return subset;
+  if (!valid.length && duplicatePok) return duplicatePok;
   const extensions = [...new Set(valid.filter(m => m.target >= 0).map(m => m.target))];
   const fresh = valid.filter(m => m.target < 0);
   if (valid.length && extensions.length && targetGroup >= 0 && !extensions.includes(targetGroup))
@@ -881,7 +905,10 @@ function update() {
   });
   let text;
   if (!table.moves) text = 'Menunggu giliranmu…';
-  else if (!table.moves.length) text = passMessage(table);
+  else if (!table.moves.length) {
+    const duplicatePok = duplicatePokGuide([...selected].map(i => table.hand[i]));
+    text = duplicatePok ? duplicatePok + ' ' + passMessage(table) : passMessage(table);
+  }
   else {
     const valid = matches();
     const extensions = [...new Set(valid.filter(move => move.target >= 0).map(move => move.target))];
@@ -899,6 +926,8 @@ function update() {
     text = guidanceFor({valid, targetGroup: target,
       selectedCount: selected.size, opened: table.opened,
       subset: valid.length ? '' : subsetMoveFor(table.moves,
+        [...selected].map(i => table.hand[i])),
+      duplicatePok: valid.length ? '' : duplicatePokGuide(
         [...selected].map(i => table.hand[i]))});
     if (placements.length > 1 && focus >= 0 && valid.length)
       text += ' Joker bisa menjadi ' + placements.join(' atau ') + '.';

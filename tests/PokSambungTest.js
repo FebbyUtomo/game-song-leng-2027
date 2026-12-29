@@ -20,6 +20,8 @@ const stackInfo = extract('stackInfo');
 const recapTable = extract('recapTable');
 const nextFirstPlayer = extract('nextFirstPlayer');
 const subsetMoveFor = extract('subsetMoveFor');
+global.faceOf = extract('faceOf');
+const duplicatePokGuide = extract('duplicatePokGuide');
 const groupLabel = extract('groupLabel');
 const handCardState = extract('handCardState');
 const faceOf = extract('faceOf');
@@ -204,6 +206,15 @@ assert(text.startsWith('Pok bisa turun: pilih 7♠') && text.includes('lepas kar
 text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 5, opened: true, subset: text});
 assert(text.startsWith('Pok bisa turun'), text);
 assert.strictEqual(subsetMoveFor(pokSubsetMoves, [6, 32, 52]), '');
+// Screenshot 29 Des 23:05 WIB: 2♠ 2♠ 2♥ terpilih, tidak ada langkah,
+// panduan wajib menyebut lambang dobel sebagai alasan Pok gagal.
+text = duplicatePokGuide([1, 1, 14]);
+assert.strictEqual(text, 'Pok 2 belum bisa: lambang harus berbeda, '
+  + '2♠-nya dobel. Pok sah butuh 2♠ 2♥ 2♣/2♦.');
+text = guidanceFor({valid: [], targetGroup: -1, selectedCount: 3,
+  opened: true, duplicatePok: text});
+assert(text.includes('2♠-nya dobel'), text);
+assert.strictEqual(duplicatePokGuide([1, 14, 27]), '');
 // Gambar hasil screenshot 14:02 WIB: Febby -20, Dewi -21, Ayu -23,
 // Bima -30, Citra -41, Ronde 1 dari 3, Lawan komputer.
 const finish = Date.parse('2026-12-28T07:02:00Z');

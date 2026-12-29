@@ -941,6 +941,25 @@ public class GameTest {
     }
 
 
+    // BangBoss 29 Dec 2026 23:05 WIB, Lawan komputer Ronde 2/3:
+    // tangan 2♠ 2♠ 2♥ 7♣ 10♣ Q♠, tiga 2 terpilih, panduan hanya
+    // "Tak ada langkah". Pok memang tidak sah (lambang harus beda,
+    // 2♠ dobel) — panduan wajib menyebut alasannya persis.
+    private static void pokDuplikatScreenshot2305() {
+        Game game = deal(1, 1, 14, 32, 35, 11);
+        game.opened[0] = true;
+        check(game.moves().isEmpty());
+        String guide = game.guidance(Arrays.asList(1, 1, 14), -1, game.moves());
+        check(guide.equals("Pok 2 belum bisa: lambang harus berbeda, "
+                + "2♠-nya dobel. Pok sah butuh 2♠ 2♥ 2♣/2♦."));
+        // Subset sah tetap menang atas penjelasan duplikat.
+        Game subset = deal(6, 6, 32, JOKER);
+        subset.opened[0] = true;
+        check(subset.guidance(Arrays.asList(6, 6, 32, JOKER), -1, subset.moves())
+                .startsWith("Pok bisa turun"));
+    }
+
+
     // BangBoss 28 Dec 2026 14:06 WIB, meja sama seperti bug Pok 7:
     // "untuk 1 kartu joker, harusnya muncul semua pilihan seri, karna
     // joker bisa masuk kemana saja". Joker tunggal -> 9 pilihan seri:
@@ -1044,6 +1063,7 @@ public class GameTest {
         matikanKartu();
         prioritasPok();
         pokScreenshot1404();
+        pokDuplikatScreenshot2305();
         jokerTunggalSemuaPilihan();
         petunjukJoker();
         seriPenuh();

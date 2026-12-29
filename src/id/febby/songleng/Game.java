@@ -523,6 +523,29 @@ final class Game implements Serializable {
         return best;
     }
 
+    static String duplicatePokGuide(List<Integer> cards) {
+        List<Integer> plain = new ArrayList<>();
+        for (int card : cards) if (card < JOKER) plain.add(card);
+        if (plain.size() < 3 || plain.size() != cards.size()) return "";
+        int rank = plain.get(0) % 13;
+        boolean[] suits = new boolean[4];
+        int duplicate = -1;
+        for (int card : plain) {
+            if (card % 13 != rank) return "";
+            if (suits[card / 13]) duplicate = card;
+            suits[card / 13] = true;
+        }
+        if (duplicate < 0) return "";
+        String rankLabel = face(duplicate).substring(0, face(duplicate).length() - 1);
+        List<String> present = new ArrayList<>(), missing = new ArrayList<>();
+        for (int suit = 0; suit < 4; suit++)
+            (suits[suit] ? present : missing).add(face(suit * 13 + rank));
+        return "Pok " + rankLabel + " belum bisa: lambang harus berbeda, "
+                + face(duplicate) + "-nya dobel. Pok sah butuh "
+                + String.join(" ", present)
+                + (missing.isEmpty() ? "." : " " + String.join("/", missing) + ".");
+    }
+
     String guidance(List<Integer> cards, int target, List<Move> options) {
         if (target >= 0) {
             Group group = table.get(target);
@@ -564,6 +587,12 @@ final class Game implements Serializable {
             return "Sambung kelompok " + (subset.target + 1) + " bisa: pilih "
                     + played + " saja, lepas kartu lain yang terpilih.";
         }
+        // Screenshot 29 Dec 2026 23:05 WIB: 2♠ 2♠ 2♥ selected, no
+        // moves at all, guidance only said pass. A pok needs different
+        // suits, so the duplicate spade is exactly why it cannot open;
+        // say so (subset guidance above still wins when one exists).
+        String duplicatePok = duplicatePokGuide(cards);
+        if (!duplicatePok.isEmpty()) return duplicatePok;
         if (Collections.frequency(cards, JOKER) + Collections.frequency(cards, JOKER_BLACK)
                 + Collections.frequency(cards, WILD_ACE) > 1)
             return "Kelompok baru maksimal satu joker. Pilih baris untuk menyambung.";

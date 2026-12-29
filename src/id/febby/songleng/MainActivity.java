@@ -867,7 +867,11 @@ public class MainActivity extends Activity {
         else if (room != null && room.sending) message = "Mengirim…";
         else if (game.passed[me()]) message = "Sudah lewat. Tunggu ronde berikutnya.";
         else if (!mine) message = "Giliran " + game.name(game.turn);
-        else if (options.isEmpty()) message = "Tidak ada langkah. Tekan Lewat.";
+        else if (options.isEmpty()) {
+            String duplicatePok = Game.duplicatePokGuide(values);
+            message = duplicatePok.isEmpty() ? "Tidak ada langkah. Tekan Lewat."
+                    : duplicatePok + " Tekan Lewat.";
+        }
         else if (choice != null && choice.openingSong()) message = "SONG awal +150 · Turunkan semua 20 kartu";
         else if (choice != null) message = choice.group == null ? "Sambung ke kelompok " + (choice.target + 1)
                 : choice.group.label();
