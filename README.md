@@ -115,6 +115,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 
 - Kartu tersisa mengurangi poin: joker cetak dan As Sekop −50, As biasa −15, K/Q/J −10, kartu 2–10 sesuai angka.
 - Contoh: ★ + K♠ + 7♠ = −50 − 10 − 7 = −67 poin.
+- Mati di awal (tidak pernah turun kartu sepanjang ronde, selalu Lewat): sisa kartu dikenakan maksimal **−100**. Pernah turun walau sekali — termasuk sambung/isi Pok — sisa kartu dihitung apa adanya. Rincian poin menampilkan batasnya, mis. “Sisa kartu −137, mati di awal dibatasi −100”, dan rekap per ronde memakai angka sesudah batas.
 - Habis dengan sambungan: **LENG +50**.
 - Habis dengan seri atau kelompok minimal tiga kartu senilai: **SONG +100**.
 - Semua 20 kartu habis sekaligus pada giliran pertama: **SONG awal +150**, menggantikan bonus biasa.

@@ -785,6 +785,7 @@ public class GameTest {
         check(game.points(1) == -45 && game.pointDetails(1)
                 .equals("A♥ (−15) + A♣ (−15) + A♦ (−15)"));
         game.hands.set(1, Arrays.asList(JOKER, JOKER_BLACK, WILD_ACE));
+        game.opened[1] = true;
         check(game.points(1) == -150);
         game.hands.set(1, Arrays.asList(10, 11, 12));
         check(game.points(1) == -30);
@@ -799,6 +800,28 @@ public class GameTest {
         check(game.result().equals("Dewi menang!"));
         game.hands.get(0).clear();
         check(game.points(0) == 0 && game.pointDetails(0).equals("Tidak ada kartu"));
+    }
+
+    // Mati di awal cap -100 (BangBoss, 31 Dec 2026 00:17 WIB).
+    private static void matiDiAwal() {
+        // Sisa -137, never dropped: capped to -100, detail says so.
+        Game dead = deal(JOKER, JOKER_BLACK, 9, 22, 35, 6);
+        check(dead.points(0) == -100 && dead.deadStartCapped(0));
+        check(dead.pointDetails(0).endsWith("Sisa kartu −137, mati di awal dibatasi −100"));
+        // Sisa -80, never dropped: under the cap, unchanged, no label.
+        Game under = deal(JOKER, 9, 22, 35);
+        check(under.points(0) == -80 && !under.deadStartCapped(0));
+        check(!under.pointDetails(0).contains("mati di awal"));
+        // Dropped once (opened), sisa -137: full charge.
+        Game played = deal(JOKER, JOKER_BLACK, 9, 22, 35, 6);
+        played.opened[0] = true;
+        check(played.points(0) == -137 && !played.deadStartCapped(0));
+        // Bot lawan komputer (Ayu, seat 1) mati di awal: same cap.
+        Game bot = new Game(new Random(3));
+        bot.hands.set(1, new ArrayList<>(Arrays.asList(JOKER, JOKER_BLACK, 9, 22, 35, 6)));
+        bot.over = true;
+        check(bot.points(1) == -100);
+        check(bot.pointDetails(1).contains("mati di awal dibatasi −100"));
     }
 
     private static void feedback() {
@@ -1390,6 +1413,7 @@ public class GameTest {
         seriPenuh();
         penurunPertamaPvp();
         scoring();
+        matiDiAwal();
         finishingBonuses();
         skipPassedPlayers();
         feedback();

@@ -886,10 +886,25 @@ final class Game implements Serializable {
         return !hands.get(player).contains(-1) && !(legacyServer && hands.get(player).isEmpty());
     }
 
-    int points(int player) {
+    // Mati di awal (BangBoss, 31 Dec 2026 00:17 WIB): a player who
+    // never dropped a card all round (opened stays false; any play,
+    // including sambung/isi Pok, sets it) is charged at most -100
+    // for the leftover cards. Players who dropped even once pay the
+    // full leftover. Winner/LENG/SONG bonuses are unchanged.
+    static final int DEAD_START_CAP = -100;
+
+    private int rawPoints(int player) {
         int total = bonus[player];
         for (int card : hands.get(player)) total += cardPoints(card);
         return total;
+    }
+
+    boolean deadStartCapped(int player) {
+        return !opened[player] && rawPoints(player) < DEAD_START_CAP;
+    }
+
+    int points(int player) {
+        return deadStartCapped(player) ? DEAD_START_CAP : rawPoints(player);
     }
 
     String pointDetails(int player) {
@@ -902,6 +917,9 @@ final class Game implements Serializable {
             if (details.length() > 0) details.append(" + ");
             details.append(face(card)).append(" (").append(cardPoints(card)).append(')');
         }
+        if (deadStartCapped(player))
+            details.append(" · Sisa kartu ").append(rawPoints(player))
+                    .append(", mati di awal dibatasi ").append(DEAD_START_CAP);
         return details.length() == 0 ? "Tidak ada kartu" : details.toString().replace('-', '−');
     }
 
