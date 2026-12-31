@@ -6,6 +6,7 @@ let chatDraft = '', chatFocused = false, peeked = new Set();
 let currentTheme = 'nusantara', soundMuted = false, audioContext = null;
 let pendingMoveKind = '', pendingFlyCards = [], enteringGroups = new Set();
 let lastTurnCue = '', lastWinCue = '';
+let resumeTried = false;
 // Theme + sound (BangBoss, 28 Dec 2026): four table themes, saved on
 // this device; Nusantara Emas is the Paket 1 look and the default.
 function themeCatalog() {
@@ -42,6 +43,46 @@ function storage(store, key, value) {
     window[store].setItem(key, value);
   } catch { return null; }
 }
+// Reconnect (BangBoss, 31 Dec 2026): the seat session (room code +
+// seat token) is saved on this device only, never rendered, so
+// closing the tab and reopening returns to the same seat. Keluar or
+// a finished/closed room clears it.
+function parseResume(value) {
+  try {
+    const data = JSON.parse(value || '');
+    if (/^[0-9]{8}$/.test(data.code || '') && typeof data.token === 'string'
+        && data.token.length > 0 && data.token.length <= 64)
+      return {code:data.code, token:data.token};
+  } catch {}
+  return null;
+}
+function saveResume(resume) {
+  const parsed = resume && parseResume(JSON.stringify(resume));
+  if (parsed) storage('localStorage', 'songResume', JSON.stringify(parsed));
+}
+function clearResume() {
+  try { window.localStorage.removeItem('songResume'); } catch {}
+  storage('localStorage', 'songResume', '');
+}
+// Only the player whose turn it is has a timer (120 seconds).
+function formatTurnTimer(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  const left = Math.max(0, Math.min(120, Math.ceil(seconds)));
+  return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+}
+let turnDeadline = 0;
+function armTurnTimer(secondsLeft) {
+  turnDeadline = Number.isFinite(secondsLeft) && secondsLeft >= 0
+    ? Date.now() + secondsLeft * 1000 : 0;
+  tickTurnTimer();
+}
+function tickTurnTimer() {
+  document.querySelectorAll('.turn-timer').forEach(node => {
+    node.textContent = turnDeadline
+      ? ' · ' + formatTurnTimer((turnDeadline - Date.now()) / 1000) : '';
+  });
+}
+setInterval(tickTurnTimer, 500);
 function applyTheme(value, save = true) {
   currentTheme = normalizeTheme(value);
   document.documentElement.dataset.theme = currentTheme;
@@ -216,7 +257,9 @@ function joinPublicRoom(code) {
   }
   send('join', {player, code, rounds:5});
 }
-function home() {
+function home(clearSaved = false) {
+  if (clearSaved) clearResume();
+  turnDeadline = 0;
   clearTimeout(timer);
   watching?.controller.abort();
   watching = null;
@@ -282,7 +325,7 @@ $('leave').onclick = () => {
     notice('');
     return home();
   }
-  if (table.finished) return home();
+  if (table.finished) return home(!!table.code);
   if (confirm(table.code ? 'Keluar bisa menutup ruang untuk semua pemain. Lanjutkan?' : 'Tinggalkan pertandingan ini?')) send('leave');
 };
 
@@ -351,17 +394,31 @@ async function send(op, extra = {}) {
     const data = await response.json();
     notice(data.error || '');
     if (data.error && data.error.startsWith('Kamu dikeluarkan')) {
-      home();
+      home(true);
       notice(data.error);
     } else if (data.closed || data.error === 'Sesi berakhir.') {
-      home();
-      if (op !== 'leave') notice('Sesi berakhir. Silakan masuk kembali.');
+      // A stale web session (server restarted) falls back once to the
+      // seat session saved on this device before giving up.
+      const saved = op === 'poll' && !resumeTried
+        ? parseResume(storage('localStorage', 'songResume')) : null;
+      if (saved) {
+        resumeTried = true;
+        table = null;
+        setTimeout(() => send('resume', saved), 0);
+      } else {
+        home(!!table?.code || op === 'resume');
+        if (op !== 'leave') notice('Sesi berakhir. Silakan masuk kembali.');
+      }
     } else if (data.id) {
       const previous = table;
       table = data;
       storage('sessionStorage', 'table', data.id);
+      if (data.code && data.resume && !data.finished) saveResume(data.resume);
+      if (data.finished) clearResume();
       restoreSelection();
-      $('picker').close();
+      if (!previous || previous.revision !== data.revision
+          || previous.match !== data.match || previous.turn !== data.turn)
+        $('picker').close();
       tableEffects(previous, data, op);
       render();
       flyPlayedCards();
@@ -521,22 +578,30 @@ function handCardState(index, selectedIndexes, hintActive) {
 }
 function board(t) {
   const heading = element('div', null, 'row');
+  const turnTitle = element('h3', t.over ? t.result
+      : t.watching ? 'Giliran ' + t.names[t.turn]
+      : t.moves ? 'Giliranmu' : 'Giliran ' + t.names[t.turn], 'turn-label');
+  if (!t.over && t.code && Number.isFinite(t.turnSecondsLeft) && t.turnSecondsLeft >= 0)
+    turnTitle.append(element('span', ' · ' + formatTurnTimer(t.turnSecondsLeft), 'turn-timer'));
   heading.append(element('span', 'RONDE ' + t.round + ' / ' + t.rounds
-      + (t.code ? ' · PVP' : ' · KOMPUTER'), 'pill'),
-    element('h3', t.over ? t.result : t.moves ? 'Giliranmu' : 'Giliran ' + t.names[t.turn],
-      'turn-label'));
+      + (t.code ? ' · PVP' : ' · KOMPUTER'), 'pill'), turnTitle);
   const players = element('div', null, 'players');
   t.names.forEach((name, i) => {
     const active = !t.over && i === t.turn;
-    const seat = element('div', null, 'player' + (active ? ' active' : ''));
-    seat.title = name + ' · ' + t.sizes[i] + ' kartu';
+    const down = !!(t.disconnected && t.disconnected[i]);
+    const wait = !!(t.waiting && t.waiting[i]);
+    const seat = element('div', null, 'player' + (active ? ' active' : '')
+      + (down ? ' disconnected' : ''));
+    seat.title = name + ' · ' + t.sizes[i] + ' kartu'
+      + (down ? ' · putus' : '') + (wait ? ' · menunggu ronde berikut' : '');
     const wrap = element('span', null, 'avatar-wrap');
     wrap.append(element('span', (name || '?').trim().charAt(0).toUpperCase() || '?',
-        'avatar' + (active ? ' turn' : '')),
+        'avatar' + (active ? ' turn' : '') + (down ? ' disconnected' : '')),
       element('span', t.sizes[i], 'count-badge'));
     seat.append(wrap,
       element('span', i === t.seat ? 'Kamu' : name, 'player-name'),
-      element('small', active ? 'giliran' : lastAction(t.last[i]), 'player-status'));
+      element('small', wait ? 'menunggu ronde berikut'
+        : down ? 'putus…' : active ? 'giliran' : lastAction(t.last[i]), 'player-status'));
     players.append(seat);
   });
   const felt = element('div', null, 'felt');
@@ -651,6 +716,7 @@ function chatPanel(t) {
 function render() {
   clearTimeout(roomsTimer);
   const t = table;
+  armTurnTimer(t.code && !t.over ? t.turnSecondsLeft : -1);
   document.body.classList.toggle('playing', !!t.match && !t.over);
   $('home').hidden = true;
   $('desk').hidden = $('leave').hidden = false;
@@ -665,7 +731,9 @@ function render() {
     const ready = Array.isArray(t.ready) ? t.ready : t.names.map(() => true);
     t.names.forEach((name,i) => {
       const row = element('div', null, 'row lobby-player');
-      const status = !name ? 'Menunggu…' : i === 0 ? 'Host · Siap' : ready[i] ? 'Siap ✓' : 'Belum siap';
+      const status = (!name ? 'Menunggu…' : i === 0 ? 'Host · Siap'
+        : ready[i] ? 'Siap ✓' : 'Belum siap')
+        + (name && t.disconnected && t.disconnected[i] ? ' · putus…' : '');
       row.append(element('span', (i+1) + '. ' + (name || 'Menunggu…') +
         (i === t.seat ? ' (kamu)' : '') + ' — ' + status));
       if (t.seat === 0 && name && i !== 0)
@@ -919,7 +987,9 @@ function update() {
     node.setAttribute('aria-pressed', state === 'selected');
   });
   let text;
-  if (!table.moves) text = 'Menunggu giliranmu…';
+  if (table.waiting && table.waiting[table.seat])
+    text = 'Kamu sudah dilewatkan otomatis ronde ini. Menunggu ronde berikutnya — kursimu tetap milikmu.';
+  else if (!table.moves) text = 'Menunggu giliranmu…';
   else if (!table.moves.length) {
     const pok = pokGuide([...selected].map(i => table.hand[i]));
     const anchor = anchorGuide([...selected].map(i => table.hand[i]));
@@ -1401,10 +1471,12 @@ async function refreshWatch(view) {
     view.stream = data.stream;
     storage('sessionStorage', 'watchRoom', view.code + ':' + view.stream);
     notice('');
-    if (view.revision !== data.revision) {
+    const presence = JSON.stringify([data.disconnected, data.waiting]);
+    if (view.revision !== data.revision || view.presence !== presence) {
       renderWatch(data);
       view.revision = data.revision;
-    }
+      view.presence = presence;
+    } else armTurnTimer(data.over ? -1 : data.turnSecondsLeft);
     if (data.finished) return;
   } catch {
     if (view !== watching) return;
@@ -1414,6 +1486,7 @@ async function refreshWatch(view) {
 }
 
 function renderWatch(t) {
+  armTurnTimer(t.over ? -1 : t.turnSecondsLeft);
   const panel = element('div', null, 'watch-panel');
   const banner = element('div', null, 'row');
   banner.append(element('h2', t.finished ? 'Pertandingan selesai' : t.started ? 'Meja langsung' : 'Menunggu pemain'),
@@ -1423,7 +1496,8 @@ function renderWatch(t) {
     const lobby = element('div', null, 'panel center');
     const count = t.names.filter(Boolean).length;
     lobby.append(element('h3', count + ' / 5 pemain · ' + t.rounds + ' ronde'));
-    t.names.forEach((name, i) => lobby.append(element('div', (i+1) + '. ' + (name || 'Kursi kosong'), 'row')));
+    t.names.forEach((name, i) => lobby.append(element('div', (i+1) + '. ' + (name || 'Kursi kosong')
+      + (name && t.disconnected && t.disconnected[i] ? ' · putus…' : ''), 'row')));
     lobby.append(element('p', count === 5 ? 'Menunggu pembuat ruang memulai.' : 'Meja akan tampil saat permainan dimulai.'));
     panel.append(lobby);
   } else {
@@ -1477,4 +1551,7 @@ if (shared) {
     : 'Ruang ' + shared.code + ' terisi. Tekan Tonton pertandingan.');
   (shared.mode === 'join' ? $('setup').elements.player : $('begin')).focus();
 } else if (saved) send('poll', {id:saved});
-else if (savedWatch) startWatching(...savedWatch.split(':'));
+else if (parseResume(storage('localStorage', 'songResume'))) {
+  resumeTried = true;
+  send('resume', parseResume(storage('localStorage', 'songResume')));
+} else if (savedWatch) startWatching(...savedWatch.split(':'));

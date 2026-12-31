@@ -84,7 +84,21 @@ final class RoomSession {
         if (action == POLL) polling = false;
         else sending = false;
         boolean changed = action != POLL || update != null || offline != disconnected;
-        if (update != null) state = update;
+        if (update != null && action == POLL && state != null
+                && update.revision == state.revision && update.code.equals(state.code)) {
+            // Presence-only refresh: keep the same state/game objects so
+            // the player's selection survives, and only redraw when a
+            // putus/menunggu flag actually flips. The turn timer counts
+            // down locally on screen.
+            changed = offline != disconnected;
+            for (int i = 0; i < SEATS; i++) {
+                if (state.disconnected[i] != update.disconnected[i]
+                        || state.waiting[i] != update.waiting[i]) changed = true;
+                state.disconnected[i] = update.disconnected[i];
+                state.waiting[i] = update.waiting[i];
+            }
+            state.turnSecondsLeft = update.turnSecondsLeft;
+        } else if (update != null) state = update;
         if (error != null && (state == null || (action == POLL && !disconnected))) {
             close();
             changed = true;
@@ -95,6 +109,14 @@ final class RoomSession {
             notifyScreen();
         }
         schedule(offline ? 3000 : 1200);
+    }
+
+    // App closed without Keluar: stop polling but keep the seat, so
+    // the saved session can reconnect to the same chair later.
+    void detach() {
+        closed = true;
+        main.removeCallbacks(poll);
+        network.shutdown();
     }
 
     void close() {

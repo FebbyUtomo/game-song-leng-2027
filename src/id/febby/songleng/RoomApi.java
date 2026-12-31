@@ -42,6 +42,15 @@ final class RoomApi {
         long startedAt, roundStartedAt, finishedAt; // epoch ms, 0 = server lama
         boolean publicRoom;
         final boolean[] ready = new boolean[SEATS];
+        // Reconnect presence (marker 3): per-seat disconnected flag
+        // (no contact for over 10s) and seconds left on the current
+        // turn only; -1 when no turn timer runs (lobby, round over,
+        // or an older server that does not send marker 3).
+        final boolean[] disconnected = new boolean[SEATS];
+        // Seats auto-passed this round: back in the room, but waiting
+        // for the next round instead of playing this one.
+        final boolean[] waiting = new boolean[SEATS];
+        int turnSecondsLeft = -1;
 
         boolean finished() {
             return game != null && game.over && (rounds == 1 || scores.length == rounds);
@@ -75,6 +84,10 @@ final class RoomApi {
             if (action == CREATE) out.writeBoolean(false); // Reserved action flag.
             out.writeByte(EXTENSION_RULES);
         }
+        // Presence-aware poll: always return state so putus/menunggu
+        // flags stay fresh. Older clients omit this byte and keep the
+        // revision shortcut (null when nothing changed).
+        if (action == POLL) out.writeByte(3);
 
         HttpURLConnection http = (HttpURLConnection) new URL(server + PATH).openConnection();
         http.setInstanceFollowRedirects(false);
@@ -188,6 +201,13 @@ final class RoomApi {
         if (in.read() == 2) {
             state.publicRoom = in.readBoolean();
             for (int i = 0; i < SEATS; i++) state.ready[i] = in.readBoolean();
+        }
+        // Presence + turn timer appended by newer servers (marker 3).
+        // Older clients stop reading before this and are unaffected.
+        if (in.read() == 3) {
+            for (int i = 0; i < SEATS; i++) state.disconnected[i] = in.readBoolean();
+            for (int i = 0; i < SEATS; i++) state.waiting[i] = in.readBoolean();
+            state.turnSecondsLeft = in.readInt();
         }
         return state;
     }

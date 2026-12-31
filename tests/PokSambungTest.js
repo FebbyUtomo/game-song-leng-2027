@@ -33,6 +33,8 @@ const themeCatalog = extract('themeCatalog');
 global.themeCatalog = themeCatalog;
 const normalizeTheme = extract('normalizeTheme');
 const soundKindForMove = extract('soundKindForMove');
+const formatTurnTimer = extract('formatTurnTimer');
+const parseResume = extract('parseResume');
 global.recapTable = recapTable;
 global.formatDuration = formatDuration;
 global.formatDateTimeID = extract('formatDateTimeID');
@@ -342,4 +344,15 @@ assert.strictEqual(soundKindForMove({kind:'sambung', target:5, label:'5♠  5♥
 assert.strictEqual(soundKindForMove({kind:'sambung', target:0, label:'5♥  6♥  7♥  8♥'}), 'sambung');
 assert.strictEqual(soundKindForMove({kind:'seri', target:-1, label:'5♥  6♥  7♥'}), 'turun');
 assert.strictEqual(soundKindForMove(null), '');
+// Reconnect: timer hanya pemain giliran, format m:ss; sesi tersimpan
+// hanya kode 8 digit + token, selain itu ditolak.
+assert.strictEqual(formatTurnTimer(120), '2:00');
+assert.strictEqual(formatTurnTimer(107), '1:47');
+assert.strictEqual(formatTurnTimer(0), '0:00');
+assert.strictEqual(formatTurnTimer(-1), '');
+assert.deepStrictEqual(parseResume(JSON.stringify({code:'12345678', token:'abc'})),
+  {code:'12345678', token:'abc'});
+assert.strictEqual(parseResume(JSON.stringify({code:'123', token:'abc'})), null);
+assert.strictEqual(parseResume('bukan json'), null);
+assert.strictEqual(parseResume(''), null);
 console.log('Pok, pok joker, prioritas pok, matikan kartu, sambung satu ujung, sambung tanpa batas 5, open maksimal 5, flip tumpukan, tabel rekap, penurun pertama PvP, subset pok, gambar hasil, dan visual Paket 1, joker warna/hitam, tema meja, dan suara lulus.');

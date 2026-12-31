@@ -88,6 +88,19 @@ public class MainActivity extends Activity {
     private boolean hintMode;
     private final Set<String> peekedStacks = new HashSet<>();
     private int target = -1;
+    private TextView headingView;
+    private String headingBase = "";
+    private long turnDeadlineMs;
+    private final Runnable turnTick = new Runnable() {
+        @Override public void run() {
+            if (headingView != null && turnDeadlineMs > 0) {
+                long left = Math.max(0, (turnDeadlineMs - System.currentTimeMillis() + 999) / 1000);
+                headingView.setText(headingBase + "   •   " + (left / 60) + ":"
+                        + String.format("%02d", left % 60));
+                timer.postDelayed(this, 500);
+            }
+        }
+    };
     private long soloStartedAt, soloFinishedAt;
     private String soloFinishedMatch;
     private int lastExtension = -1;
@@ -192,12 +205,13 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         if (room != null) room.attach(null);
         timer.removeCallbacks(bot);
+        timer.removeCallbacks(turnTick);
         super.onPause();
     }
 
     @Override protected void onDestroy() {
         if (tones != null) { tones.release(); tones = null; }
-        if (room != null && !isChangingConfigurations()) room.close();
+        if (room != null && !isChangingConfigurations()) room.detach();
         super.onDestroy();
     }
 
@@ -474,6 +488,9 @@ public class MainActivity extends Activity {
         nextPanel();
         screen.addView(label("Pilih meja bermain", 17, IVORY), FILL, dp(32));
         screen.addView(label("2 dek   •   20 kartu   •   1 joker di ronde pertama", 13, MINT), FILL, dp(44));
+        String savedCode = getPreferences(MODE_PRIVATE).getString("resumeCode", "");
+        if (!savedCode.isEmpty())
+            button(row(56), "Masuk lagi ruang " + savedCode, true, 1, this::resumeSaved);
         button(row(56), "Main online • 5 pemain", true, 1, this::online);
         button(row(52), "Main luring • 4 komputer", false, 1, this::start);
         LinearLayout shortcuts = row(56);
@@ -493,6 +510,42 @@ public class MainActivity extends Activity {
         field.setText(value);
         form.addView(field, FILL, AUTO);
         return field;
+    }
+
+    // Seat session saved on this device only (server + room code +
+    // seat token in private preferences, never shown) so closing the
+    // app and reopening can return to the same chair. Keluar, a
+    // finished match, or a closed room clears it.
+    private void saveRoomSession() {
+        if (room == null || room.state == null || room.state.code == null
+                || room.state.code.isEmpty()) return;
+        if (room.state.finished()) { clearRoomSession(); return; }
+        getPreferences(MODE_PRIVATE).edit()
+                .putString("resumeServer", room.server)
+                .putString("resumeCode", room.state.code)
+                .putString("resumeToken", room.state.token).apply();
+    }
+
+    private void clearRoomSession() {
+        getPreferences(MODE_PRIVATE).edit()
+                .remove("resumeServer").remove("resumeCode")
+                .remove("resumeToken").apply();
+    }
+
+    private void resumeSaved() {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        String code = prefs.getString("resumeCode", "");
+        String token = prefs.getString("resumeToken", "");
+        String server = prefs.getString("resumeServer",
+                prefs.getString("server", "https://song-leng.onrender.com"));
+        if (code.isEmpty() || token.isEmpty()) { clearRoomSession(); render(); return; }
+        RoomApi.State restored = new RoomApi.State();
+        restored.code = code;
+        restored.token = token;
+        restored.revision = -1;
+        Arrays.fill(restored.names, "");
+        room = new RoomSession(server, restored);
+        room.attach(this::roomChanged);
     }
 
     private void online() {
@@ -637,9 +690,11 @@ public class MainActivity extends Activity {
     private void roomChanged(String message) {
         if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         if (room.closed) {
+            clearRoomSession();
             exitRoom();
             return;
         }
+        saveRoomSession();
         Game next = room.state == null ? null : room.state.game;
         if (next != null && game != null && next != game
                 && game.matchId.equals(next.matchId)
@@ -659,6 +714,7 @@ public class MainActivity extends Activity {
     }
 
     private void exitRoom() {
+        clearRoomSession();
         if (room != null) {
             room.attach(null);
             room.close();
@@ -705,6 +761,7 @@ public class MainActivity extends Activity {
             if (i == 0) title += " • Pembuat • Siap";
             else if (!state.names[i].isEmpty())
                 title += state.ready[i] ? " • Siap ✓" : " • Belum siap";
+            if (!state.names[i].isEmpty() && state.disconnected[i]) title += " • putus…";
             if (i == me()) title += " • Kamu";
             LinearLayout line = row(44);
             cell(line, label(title, 15, i == me() ? GOLD : IVORY), 1);
@@ -738,7 +795,7 @@ public class MainActivity extends Activity {
 
     private void rules() {
         new AlertDialog.Builder(this).setTitle("Cara bermain")
-            .setMessage("TUJUAN & GILIRAN\n• 5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.\n• Habiskan kartumu duluan untuk menang ronde.\n• Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.\n• Tidak ada langkah? Tekan Lewat dan tunggu hasil ronde.\n• Bila semua sudah lewat, sisa kartu paling sedikit menang. Sama berarti seri.\n\nPEMBAGIAN KARTU\n• Dua dek, 108 kartu. Delapan kartu disisihkan.\n• Ronde pertama: 19 kartu biasa + 1 joker per pemain.\n• Mulai ronde kedua, semua 108 kartu dikocok bersama.\n\nBUKA KELOMPOK BARU\n• Seri: 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 sekali turun.\n• As boleh di awal (A-2-3) atau akhir (Q-K-A), tidak di tengah. Khusus sekop cuma 2–K, karena As Sekop sudah jadi joker.\n• Pok: 3–5 kartu sama angka sekali turun, lambang boleh dobel. Mis. 2♠ 2♠ 2♥ sah.\n• Joker di Pok bebas berapa saja, total tetap 3–5 kartu. Mis. 2+2+3 joker, 1 kartu + 4 joker, bahkan Pok semua joker sah.\n• Boleh membuka Pok baru angka sama terpisah, jadi bisa ada dua Pok angka sama di meja.\n• Joker di seri baru juga bebas berapa saja selama urutan sah, total tetap 3–5 kartu. Mis. 5-★-★-8 dan 5-★-★-★-9 sah; seri butuh minimal 2 kartu biasa berjangkar. Satu kartu + joker-joker (5-★-★) jatuhnya Pok 5, bukan seri.\n\nJOKER\n• Ada 6 kartu pengganti: 2 JOKER WARNA ★, 2 JOKER HITAM ☆, 2 As Sekop A♠★.\n• As hati, keriting, wajik adalah As biasa. Hanya As Sekop yang jadi joker.\n• Nilai joker tidak bergeser: 5-6-★ berarti joker = 7, berikutnya 8.\n• Matikan kartu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, berikutnya cuma 9♠.\n• Di bawah: ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.\n\nSAMBUNG\n• Ketuk kelompok di meja untuk menyambung.\n• Seri disambung maksimal 2 kartu, di satu ujung saja: atas atau bawah.\n• Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥. Tidak bisa dibagi dua ujung.\n• Sambung tidak dibatasi 5 kartu. Batas 5 hanya untuk open seri baru.\n• Pok yang sudah turun bisa diisi 1–2 kartu angka sama per giliran, termasuk kartu sama dari dek kedua dan joker (mis. 2 joker sekaligus).\n• Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok.\n• Kartu itu baru bisa menyambung seri bila ditemani pendampingnya, mis. 4♠+5♠.\n• Joker tunggal menampilkan semua pilihan seri dan Pok. Kamu yang memilih.\n\nSERI PENUH\n• Seri penuh = 2–As atau As–K, total 13 kartu. Khusus sekop penuhnya 2–K, total 12 kartu.\n• Seri penuh terkunci, tidak bisa disambung lagi.\n• Tampil ter-flip jadi satu tumpukan ×13 (sekop ×12) beserta rentangnya.\n• Ketuk untuk mengintip, ketuk lagi untuk melipat.\n\nPOIN & MENANG\n• Kartu tersisa mengurangi poin: joker dan As Sekop A♠★ −50, As biasa −15, J/Q/K −10, lainnya sesuai angka.\n• Mati di awal (tidak pernah turun kartu sepanjang ronde): sisa kartu dikenakan maksimal −100. Pernah turun walau sekali, sisa kartu dihitung apa adanya.\n• Habis dengan sambungan: LENG +50.\n• Habis dengan kelompok baru: SONG +100.\n• Semua 20 kartu habis pada giliran pertama: SONG awal +150.\n\nMAIN ONLINE\n• Ruang Umum tampil di daftar dan siapa pun bisa gabung; ruang Private hanya lewat kode/link.\n• Di lobby tekan Siap; host memulai setelah 5 pemain dan semua siap. Host bisa mengeluarkan pemain di lobby.\n• Pemain tidak aktif 60 detik atau belum Siap dalam 3 menit dikeluarkan otomatis; host yang hilang digantikan pemain tertua.\n• Ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya.\n• Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.\n• Hasil ronde bisa disimpan jadi gambar dan dibagikan.\n\nTEMA & SUARA\n• Empat tema meja bisa dipilih dan tersimpan di perangkat.\n• Tombol Suara/Senyap mengatur bunyi dan getar.\n\nSemua kartu tangan tampil terang. Petunjuk memilihkan langkah: kartu sarannya menyala dan naik, kartu lain meredup selama mode Petunjuk. Ketuk kartu sendiri atau Batal untuk kembali normal.")
+            .setMessage("TUJUAN & GILIRAN\n• 5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.\n• Habiskan kartumu duluan untuk menang ronde.\n• Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.\n• Tidak ada langkah? Tekan Lewat dan tunggu hasil ronde.\n• Bila semua sudah lewat, sisa kartu paling sedikit menang. Sama berarti seri.\n\nPEMBAGIAN KARTU\n• Dua dek, 108 kartu. Delapan kartu disisihkan.\n• Ronde pertama: 19 kartu biasa + 1 joker per pemain.\n• Mulai ronde kedua, semua 108 kartu dikocok bersama.\n\nBUKA KELOMPOK BARU\n• Seri: 3–5 kartu berurutan satu lambang, mis. 5♥ 6♥ 7♥. Maksimal 5 sekali turun.\n• As boleh di awal (A-2-3) atau akhir (Q-K-A), tidak di tengah. Khusus sekop cuma 2–K, karena As Sekop sudah jadi joker.\n• Pok: 3–5 kartu sama angka sekali turun, lambang boleh dobel. Mis. 2♠ 2♠ 2♥ sah.\n• Joker di Pok bebas berapa saja, total tetap 3–5 kartu. Mis. 2+2+3 joker, 1 kartu + 4 joker, bahkan Pok semua joker sah.\n• Boleh membuka Pok baru angka sama terpisah, jadi bisa ada dua Pok angka sama di meja.\n• Joker di seri baru juga bebas berapa saja selama urutan sah, total tetap 3–5 kartu. Mis. 5-★-★-8 dan 5-★-★-★-9 sah; seri butuh minimal 2 kartu biasa berjangkar. Satu kartu + joker-joker (5-★-★) jatuhnya Pok 5, bukan seri.\n\nJOKER\n• Ada 6 kartu pengganti: 2 JOKER WARNA ★, 2 JOKER HITAM ☆, 2 As Sekop A♠★.\n• As hati, keriting, wajik adalah As biasa. Hanya As Sekop yang jadi joker.\n• Nilai joker tidak bergeser: 5-6-★ berarti joker = 7, berikutnya 8.\n• Matikan kartu: 5♠-6♠-7♠-★(8♠) membuat 8♠ mati, berikutnya cuma 9♠.\n• Di bawah: ★(4♠)-5♠-6♠-7♠ membuat 4♠ mati, berikutnya cuma 3♠.\n\nSAMBUNG\n• Ketuk kelompok di meja untuk menyambung.\n• Seri disambung maksimal 2 kartu, di satu ujung saja: atas atau bawah.\n• Dua kartu harus urutan di ujung yang sama, mis. 8♥+9♥. Tidak bisa dibagi dua ujung.\n• Sambung tidak dibatasi 5 kartu. Batas 5 hanya untuk open seri baru.\n• Pok yang sudah turun bisa diisi 1–2 kartu angka sama per giliran, termasuk kartu sama dari dek kedua dan joker (mis. 2 joker sekaligus).\n• Kartu tunggal yang bisa masuk Pok sekaligus menyambung seri otomatis masuk Pok.\n• Kartu itu baru bisa menyambung seri bila ditemani pendampingnya, mis. 4♠+5♠.\n• Joker tunggal menampilkan semua pilihan seri dan Pok. Kamu yang memilih.\n\nSERI PENUH\n• Seri penuh = 2–As atau As–K, total 13 kartu. Khusus sekop penuhnya 2–K, total 12 kartu.\n• Seri penuh terkunci, tidak bisa disambung lagi.\n• Tampil ter-flip jadi satu tumpukan ×13 (sekop ×12) beserta rentangnya.\n• Ketuk untuk mengintip, ketuk lagi untuk melipat.\n\nPOIN & MENANG\n• Kartu tersisa mengurangi poin: joker dan As Sekop A♠★ −50, As biasa −15, J/Q/K −10, lainnya sesuai angka.\n• Mati di awal (tidak pernah turun kartu sepanjang ronde): sisa kartu dikenakan maksimal −100. Pernah turun walau sekali, sisa kartu dihitung apa adanya.\n• Habis dengan sambungan: LENG +50.\n• Habis dengan kelompok baru: SONG +100.\n• Semua 20 kartu habis pada giliran pertama: SONG awal +150.\n\nMAIN ONLINE\n• Ruang Umum tampil di daftar dan siapa pun bisa gabung; ruang Private hanya lewat kode/link.\n• Di lobby tekan Siap; host memulai setelah 5 pemain dan semua siap. Host bisa mengeluarkan pemain di lobby.\n• Pemain tidak aktif 60 detik atau belum Siap dalam 3 menit dikeluarkan otomatis; host yang hilang digantikan pemain tertua.\n• Khusus pemain yang sedang giliran ada timer 2 menit; habis berarti PASS otomatis. Pemain lain tidak ada timer.\n• Pemain putus lebih dari 10 detik ditandai putus…; kursinya terkunci selama ronde dan tidak bisa diambil orang lain.\n• Balik sebelum timer habis: lanjut main ronde berjalan. Sudah kena PASS otomatis: tetap bisa masuk lagi ke kursi yang sama, tapi menunggu ronde berikutnya.\n• Sesi kursi tersimpan di perangkat; tutup aplikasi lalu buka lagi untuk masuk lagi. Keluar menghapus sesi tersimpan.\n• Ronde berikutnya dibuka pemain berpoin tertinggi ronde sebelumnya.\n• Rekap per ronde tampil sebagai tabel pemain × ronde plus Total.\n• Hasil ronde bisa disimpan jadi gambar dan dibagikan.\n\nTEMA & SUARA\n• Empat tema meja bisa dipilih dan tersimpan di perangkat.\n• Tombol Suara/Senyap mengatur bunyi dan getar.\n\nSemua kartu tangan tampil terang. Petunjuk memilihkan langkah: kartu sarannya menyala dan naik, kartu lain meredup selama mode Petunjuk. Ketuk kartu sendiri atau Batal untuk kembali normal.")
             .setPositiveButton("Mengerti", null).show();
     }
 
@@ -753,7 +810,7 @@ public class MainActivity extends Activity {
 
     // Paket 1 avatar: gold initial circle, red card-count badge, gold
     // ring on the player whose turn it is.
-    private FrameLayout avatar(int p, boolean active) {
+    private FrameLayout avatar(int p, boolean active, boolean down) {
         int size = dp(compact ? 34 : 44);
         FrameLayout wrap = new FrameLayout(this);
         String name = game.name(p).trim();
@@ -761,7 +818,8 @@ public class MainActivity extends Activity {
                 compact ? 15 : 19, themeColor(9));
         circle.setTypeface(Typeface.SERIF, Typeface.BOLD);
         GradientDrawable disc = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{themeColor(1), themeColor(2)});
+                down ? new int[]{0xff9ca3af, 0xff4b5563}
+                        : new int[]{themeColor(1), themeColor(2)});
         disc.setShape(GradientDrawable.OVAL);
         disc.setStroke(dp(active ? 3 : 2), active ? themeColor(3) : 0x66ffffff);
         circle.setBackground(disc);
@@ -777,7 +835,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(AUTO, AUTO,
                 Gravity.TOP | Gravity.END);
         wrap.addView(badge, at);
-        if (active && motionEnabled()) {
+        if (active && !down && motionEnabled()) {
             for (String axis : new String[]{"scaleX", "scaleY"}) {
                 ObjectAnimator pulse = ObjectAnimator.ofFloat(circle, axis, 1f, 1.08f);
                 pulse.setDuration(800);
@@ -787,7 +845,7 @@ public class MainActivity extends Activity {
             }
         }
         wrap.setContentDescription(game.name(p) + ", " + game.hands.get(p).size() + " kartu"
-                + (active ? ", sedang giliran" : ""));
+                + (active ? ", sedang giliran" : "") + (down ? ", putus" : ""));
         return wrap;
     }
 
@@ -830,7 +888,9 @@ public class MainActivity extends Activity {
             LinearLayout player = column();
             boolean active = p == game.turn;
             player.setBackground(box(0x2e000000, active ? themeColor(3) : 0x1fffffff, 12));
-            FrameLayout face = avatar(p, active);
+            boolean down = room != null && room.state != null && room.state.disconnected[p];
+            boolean wait = room != null && room.state != null && room.state.waiting[p];
+            FrameLayout face = avatar(p, active, down);
             LinearLayout.LayoutParams faceAt = new LinearLayout.LayoutParams(
                     dp(compact ? 46 : 58), dp(compact ? 40 : 50));
             faceAt.gravity = Gravity.CENTER_HORIZONTAL;
@@ -839,9 +899,11 @@ public class MainActivity extends Activity {
             who.setSingleLine();
             who.setEllipsize(TextUtils.TruncateAt.END);
             player.addView(who, FILL, AUTO);
-            TextView status = label(active ? "giliran" : game.last[p].isEmpty() ? "Siap" : game.last[p],
-                    11, active ? themeColor(3) : MINT);
-            if (!active && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
+            TextView status = label(wait ? "menunggu ronde berikut"
+                    : down ? "putus…" : active ? "giliran"
+                    : game.last[p].isEmpty() ? "Siap" : game.last[p],
+                    11, down ? 0xfffca5a5 : active ? themeColor(3) : MINT);
+            if (!active && !down && !wait && game.last[p].startsWith("+") && !game.last[p].endsWith("kartu"))
                 cardStrip(status);
             player.addView(status);
             cell(opponents, player, 1);
@@ -857,14 +919,26 @@ public class MainActivity extends Activity {
         String heading = progress + (focus < 0 ? "   •   MEJA"
                 : selected.isEmpty() && target < 0 ? "   •   SAMBUNGANMU #" + (focus + 1)
                 : "   •   TUJUAN #" + (focus + 1));
-        TextView headingView = label(heading, 11, themeColor(0));
+        // Only the player whose turn it is has a timer.
+        timer.removeCallbacks(turnTick);
+        turnDeadlineMs = 0;
+        if (room != null && room.state != null && room.state.turnSecondsLeft >= 0) {
+            heading += "   •   GILIRAN " + game.name(game.turn).toUpperCase();
+            turnDeadlineMs = System.currentTimeMillis()
+                    + room.state.turnSecondsLeft * 1000L;
+        }
+        headingBase = heading;
+        headingView = label(heading, 11, themeColor(0));
         headingView.setBackground(box(0x26000000, themeColor(2), 999));
         screen.addView(headingView, FILL, dp(compact ? 20 : 28));
+        if (turnDeadlineMs > 0) timer.post(turnTick);
         showTable(mine, focus, previousScroll);
         nextPanel();
         String message;
         if (room != null && room.offline) message = "Menyambungkan kembali…";
         else if (room != null && room.sending) message = "Mengirim…";
+        else if (room != null && room.state != null && room.state.waiting[me()])
+            message = "Kamu sudah dilewatkan otomatis ronde ini. Menunggu ronde berikutnya — kursimu tetap milikmu.";
         else if (game.passed[me()]) message = "Sudah lewat. Tunggu ronde berikutnya.";
         else if (!mine) message = "Giliran " + game.name(game.turn);
         else if (options.isEmpty()) {

@@ -7,7 +7,7 @@ import static id.febby.songleng.RoomApi.*;
 
 public final class WebTest {
     private static String field(String json, String key) {
-        Matcher m = Pattern.compile("\"" + key + "\":\"?([-0-9a-z]+)").matcher(json);
+        Matcher m = Pattern.compile("\"" + key + "\":\"?([-0-9a-zA-Z]+)").matcher(json);
         if (!m.find()) throw new AssertionError("Missing " + key);
         return m.group(1);
     }
@@ -70,6 +70,31 @@ public final class WebTest {
         send(web, kicked, "leave");
         send(web, priv, "leave");
         System.out.println("Web lobby umum/private/siap/kick passed");
+    }
+
+    private static void reconnectWeb(WebServer web, java.util.concurrent.atomic.AtomicLong clock)
+            throws Exception {
+        clock.addAndGet(61_000);
+        String host = web.command(Map.of("op","create","player","HostResume","visibility","private"));
+        String code = field(host, "code");
+        String token = field(host, "token");
+        if (!host.contains("\"disconnected\":[false") || !host.contains("\"turnSecondsLeft\":-1"))
+            throw new AssertionError(host);
+        // Tutup tab / server web restart: sesi kursi tersimpan masuk lagi.
+        String resumed = web.command(Map.of("op","resume","code",code,"token",token));
+        if (!field(resumed, "code").equals(code) || !field(resumed, "seat").equals("0"))
+            throw new AssertionError(resumed);
+        try {
+            web.command(Map.of("op","resume","code",code,"token","token-salah"));
+            throw new AssertionError("Resume token salah diterima");
+        } catch (Rejected expected) { }
+        // Keluar menghapus sesi: resume sesudahnya ditolak.
+        send(web, resumed, "leave");
+        try {
+            web.command(Map.of("op","resume","code",code,"token",token));
+            throw new AssertionError("Resume sesudah Keluar diterima");
+        } catch (Rejected expected) { }
+        System.out.println("Web resume sesi kursi passed");
     }
 
     private static void mixed(WebServer web, String server) throws Exception {
@@ -147,7 +172,10 @@ public final class WebTest {
                     !field(view,"finished").equals(String.valueOf(round == 3))) throw new AssertionError(view);
             if (round < 3) {
                 clock.addAndGet(16000);
-                if (!watch(web, clients).equals(view)) throw new AssertionError("Watcher dealt next round");
+                String still = watch(web, clients);
+                if (!field(still, "revision").equals(field(view, "revision"))
+                        || !field(still, "round").equals(String.valueOf(round)))
+                    throw new AssertionError("Watcher dealt next round");
                 state = call(server, POLL, code, clients[0].token, "", 0, 0);
             }
         }
@@ -241,6 +269,7 @@ public final class WebTest {
             WebServer web = new WebServer(server + "/");
             solo(web);
             lobbyWeb(new WebServer(rooms), clock);
+            reconnectWeb(new WebServer(rooms), clock);
             // Bundled mode is the Render deploy: chat without an HTTP hop.
             chat(new WebServer(rooms), clock);
             mixed(web, server);

@@ -9,6 +9,13 @@ final class Spectator {
 
     static String snapshot(String code, String stream, int revision, String[] names,
                            int rounds, List<int[]> scores, Game game) {
+        return snapshot(code, stream, revision, names, rounds, scores, game,
+                new boolean[names.length], new boolean[names.length], -1);
+    }
+
+    static String snapshot(String code, String stream, int revision, String[] names,
+                           int rounds, List<int[]> scores, Game game,
+                           boolean[] disconnected, boolean[] waiting, int turnSecondsLeft) {
         Map<String,Object> data = new LinkedHashMap<>();
         data.put("watching", true);
         data.put("code", code);
@@ -17,6 +24,12 @@ final class Spectator {
         data.put("names", Arrays.asList(names));
         data.put("rounds", rounds);
         data.put("started", game != null);
+        List<Boolean> down = new ArrayList<>(), wait = new ArrayList<>();
+        for (boolean value : disconnected) down.add(value);
+        for (boolean value : waiting) wait.add(value);
+        data.put("disconnected", down);
+        data.put("waiting", wait);
+        data.put("turnSecondsLeft", turnSecondsLeft);
         if (game != null) {
             data.put("round", scores.size() + (game.over ? 0 : 1));
             data.put("turn", game.turn);

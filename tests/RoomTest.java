@@ -74,7 +74,7 @@ public final class RoomTest {
         clock.incrementAndGet();
         State after = send(guest, POLL, 0);
         check(!after.game.over && after.game.turn == 1 && after.game.last[0].equals("PASS"));
-        check(after.revision == start.revision + 1 && send(after, POLL, 0) == null);
+        check(after.revision == start.revision + 1 && send(after, POLL, 0).revision == after.revision);
         reject(() -> join(start.code, "Pengganti"));
         reject(() -> send(start, PLAY, 0));
         State host = send(start, POLL, 0);
@@ -97,21 +97,84 @@ public final class RoomTest {
         check(returning.game.turn == 2 && returning.revision == played.revision + 1);
         clock.addAndGet(120_001);
         State wake = send(players[2], POLL, 0);
-        check(wake.game.turn == 2 && wake.revision == returning.revision && !wake.game.over);
+        // Timer giliran seat 2 habis: PASS otomatis, menunggu ronde berikut.
+        check(wake.game.turn == 3 && wake.waiting[2] && !wake.game.over);
         clock.addAndGet(600_001);
         reject(() -> send(wake, POLL, 0));
         State lobby = call(server, CREATE, "", "", "Host", 0, 0);
         for (int i = 1; i < SEATS; i++) players[i] = join(lobby.code, "Tamu " + i);
         State active = startReady(lobby, players);
-        clock.addAndGet(120_000);
-        send(lobby, POLL, 0);
-        clock.incrementAndGet();
-        State paused = send(active, PLAY, 0);
-        check(paused.game.passes == 4 && !paused.game.over);
         clock.addAndGet(120_001);
+        // Host balik sesudah timer gilirannya habis: sudah PASS otomatis,
+        // langkahnya ditolak dan dia menunggu ronde berikutnya.
+        reject(() -> send(active, PLAY, 0));
+        State paused = send(active, POLL, 0);
+        check(paused.waiting[0] && paused.game.turn == 1 && !paused.game.over);
         send(players[1], LEAVE, 0);
         reject(() -> send(paused, POLL, 0));
         System.out.println("Disconnect PASS and reconnection passed");
+    }
+
+    // Reconnect PvP (BangBoss, 31 Dec 2026 18:25-18:26 WIB): timer
+    // hanya untuk pemain giliran; putus >10 detik ditandai; PASS
+    // otomatis 120 detik lalu pemain tetap bisa masuk lagi ke kursi
+    // yang sama tetapi menunggu ronde berikutnya; balik sebelum timer
+    // habis lanjut main ronde berjalan.
+    private static void reconnect(AtomicLong clock) throws Exception {
+        clock.addAndGet(61_000);
+        State[] players = new State[SEATS];
+        players[0] = call(server, CREATE, "", "", "HostPutus", VIS_PRIVATE, 3);
+        for (int i = 1; i < SEATS; i++) players[i] = join(players[0].code, "Tamu " + i);
+        State start = startReady(players[0], players);
+        check(start.turnSecondsLeft == 120 && !start.disconnected[0]);
+        clock.addAndGet(11_000);
+        State guest = send(players[1], POLL, 0);
+        check(guest.disconnected[0] && !guest.disconnected[1]);
+        check(guest.turnSecondsLeft == 109);
+        clock.addAndGet(109_000);
+        guest = send(guest, POLL, 0);
+        check(guest.game.turn == 0 && guest.turnSecondsLeft == 0 && !guest.waiting[0]);
+        clock.incrementAndGet();
+        guest = send(guest, POLL, 0);
+        check(guest.game.turn == 1 && guest.waiting[0]
+                && guest.game.last[0].equals("PASS"));
+        // Kursi terkunci: nama lain tidak bisa mengambilnya.
+        reject(() -> join(start.code, "Pengganti"));
+        // Host masuk lagi dengan token yang sama: kartu utuh, tapi
+        // menunggu ronde berikutnya dan tidak bisa turun ronde ini.
+        State host = send(start, POLL, 0);
+        check(host.waiting[0] && host.game.hands.get(0).equals(start.game.hands.get(0)));
+        reject(() -> send(host, PLAY, 0));
+        // Giliran berikutnya melewati host tanpa menunggu 120 detik.
+        List<Game.Move> moves = guest.game.moves();
+        State afterGuest = send(guest, PLAY, moves.isEmpty() ? -1 : moves.indexOf(Game.hint(moves)));
+        check(afterGuest.game.turn != 0);
+        // Pemain giliran putus 60 detik lalu balik sebelum timer habis:
+        // lanjut main ronde berjalan, tidak ditandai menunggu.
+        int seat = afterGuest.game.turn;
+        clock.addAndGet(60_000);
+        State returning = send(players[seat], POLL, 0);
+        check(returning.game.turn == seat && !returning.waiting[seat]
+                && returning.turnSecondsLeft == 60);
+        moves = returning.game.moves();
+        State played = send(returning, PLAY, moves.isEmpty() ? -1 : moves.indexOf(Game.hint(moves)));
+        check(!played.waiting[seat]);
+        // Selesaikan ronde; ronde berikutnya host main normal lagi.
+        State current = played;
+        int turns = 0;
+        while (!current.game.over) {
+            check(++turns < 510);
+            int turn = current.game.turn;
+            check(turn != 0);
+            State view = send(players[turn], POLL, 0);
+            moves = view.game.moves();
+            current = send(view, PLAY, moves.isEmpty() ? -1 : moves.indexOf(Game.hint(moves)));
+        }
+        clock.addAndGet(BREAK_SECONDS * 1000L);
+        State next = send(host, POLL, 0);
+        check(!next.game.over && !next.waiting[0] && next.roundNumber() == 2);
+        send(next, LEAVE, 0);
+        System.out.println("Reconnect putus/timer/PASS/menunggu ronde berikut passed");
     }
 
     private static void table(AtomicLong clock, int rounds) throws Exception {
@@ -169,7 +232,7 @@ public final class RoomTest {
             first = Game.nextFirstPlayer(scores[r], first);
             State previous = current;
             clock.addAndGet(BREAK_SECONDS * 1000 - 1);
-            check(send(previous, POLL, 0) == null);
+            check(send(previous, POLL, 0).revision == previous.revision);
             clock.incrementAndGet();
             if (!current.finished()) {
                 current = send(previous, POLL, 0);
@@ -355,7 +418,7 @@ public final class RoomTest {
             for (int i = 0; i < 5; i++) {
                 State s = players[i] = send(players[i], POLL, 0);
                 check(s.game.hands.get(i).size() == 20 && Game.hasJoker(s.game.hands.get(i)));
-                check(send(s, POLL, 0) == null);
+                check(send(s, POLL, 0).revision == s.revision);
                 for (int j = 0; j < 5; j++) if (j != i)
                     check(s.game.hands.get(j).equals(Collections.nCopies(20, -1)));
             }
@@ -406,6 +469,7 @@ public final class RoomTest {
                 send(custom, LEAVE, 0);
                 clock.addAndGet(60_000);
                 disconnects(clock);
+                reconnect(clock);
                 clock.addAndGet(60_000);
                 joinLimits(clock, pool);
                 for (int invalid : new int[]{1, 2, 11})

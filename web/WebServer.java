@@ -169,6 +169,23 @@ public final class WebServer {
             sessions.put(table.id, table);
             return table.view();
         }
+        if (op.equals("resume")) {
+            // Reconnect with the seat session saved on the player's own
+            // device (room code + seat token). The token only ever
+            // travels in this POST body and back to its owner.
+            String code = input.getOrDefault("code", "").trim();
+            String token = input.getOrDefault("token", "");
+            if (!code.matches("[0-9]{8}") || token.isEmpty() || token.length() > 64)
+                throw new Rejected("Sesi berakhir.");
+            if (sessions.size() >= 200) throw new Rejected("Meja penuh. Coba lagi nanti.");
+            Table table = new Table();
+            table.state = callRoom(address, POLL, code, token, "", -1, -1);
+            if (table.state == null) throw new Rejected("Sesi berakhir.");
+            table.confirm();
+            try { table.fetchChat(null); } catch (IOException ignored) { }
+            sessions.put(table.id, table);
+            return table.view();
+        }
         Table table = sessions.get(input.getOrDefault("id", ""));
         if (table == null) return json(Map.of("closed", true));
         synchronized (table) {
@@ -187,6 +204,7 @@ public final class WebServer {
             }
             if (!op.equals("poll") && rev != s.revision) throw new Rejected("Giliran telah berubah.");
             int chatBefore = table.chatRevision;
+            String presenceBefore = table.presence();
             int move = Integer.parseInt(input.getOrDefault("move", "-1"));
             if (!s.code.isEmpty() && !s.finished()) {
                 int action = switch (op) {
@@ -215,7 +233,10 @@ public final class WebServer {
             if (!table.state.code.isEmpty()) {
                 try { table.fetchChat(null); } catch (IOException ignored) { /* chat must not break play */ }
             }
-            return table.state.revision == rev && table.chatRevision == chatBefore ? "{}" : table.view();
+            // Presence (putus/menunggu) changes without a revision bump;
+            // the turn timer itself counts down on the client.
+            return table.state.revision == rev && table.chatRevision == chatBefore
+                    && table.presence().equals(presenceBefore) ? "{}" : table.view();
         }
     }
 
@@ -352,11 +373,19 @@ public final class WebServer {
             chatRevision = Math.max(chatRevision, view.revision());
         }
 
+        String presence() {
+            StringBuilder key = new StringBuilder();
+            for (boolean down : state.disconnected) key.append(down ? '1' : '0');
+            key.append('/');
+            for (boolean wait : state.waiting) key.append(wait ? '1' : '0');
+            return key.toString();
+        }
+
         void confirm() {
             State s = state;
             if (s.code.isEmpty() || s.tableId == null) return;
-            String body = broadcast != null && broadcast.revision == s.revision ? broadcast.body :
-                    Spectator.snapshot(s.code, s.tableId, s.revision, s.names, s.rounds, Arrays.asList(s.scores), s.game);
+            String body = Spectator.snapshot(s.code, s.tableId, s.revision, s.names, s.rounds,
+                    Arrays.asList(s.scores), s.game, s.disconnected, s.waiting, s.turnSecondsLeft);
             broadcast = new Broadcast(s.code, s.tableId, s.revision, System.currentTimeMillis(), body);
         }
 
@@ -400,6 +429,15 @@ public final class WebServer {
             data.put("finished", s.finished());
             if (!s.code.isEmpty()) {
                 data.put("publicRoom", s.publicRoom);
+                List<Boolean> down = new ArrayList<>(), wait = new ArrayList<>();
+                for (boolean value : s.disconnected) down.add(value);
+                for (boolean value : s.waiting) wait.add(value);
+                data.put("disconnected", down);
+                data.put("waiting", wait);
+                data.put("turnSecondsLeft", s.turnSecondsLeft);
+                // Own seat session, returned only to its owner so the
+                // browser can save it for reconnect. Never rendered.
+                if (!s.finished()) data.put("resume", Map.of("code", s.code, "token", s.token));
                 List<Boolean> ready = new ArrayList<>();
                 for (boolean value : s.ready) ready.add(value);
                 data.put("ready", ready);

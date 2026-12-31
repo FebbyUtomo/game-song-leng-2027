@@ -358,3 +358,11 @@ html[data-theme="nusantara"] body{background:
 .public-room button{flex:none}
 .lobby-player button.kick{min-height:36px;padding:5px 12px;color:#fecaca;border-color:#f87171}
 @media(max-width:760px){.public-room{align-items:flex-start}}
+
+/* Reconnect presence: greyed avatar + putus label; turn timer only
+   on the player whose turn it is. */
+.player.disconnected{opacity:.62}
+.avatar.disconnected{filter:grayscale(1);opacity:.55;animation:none}
+.player.disconnected .player-status{color:#fca5a5;font-weight:700}
+.turn-timer{font-variant-numeric:tabular-nums;color:var(--ring)}
+@media (max-width:560px){.player.disconnected .player-status{display:inline}}

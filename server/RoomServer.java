@@ -162,7 +162,8 @@ public final class RoomServer {
             return null;
         }
         return Spectator.snapshot(code, room.tableId, room.revision, room.names, room.rounds,
-                room.scores, room.game);
+                room.scores, room.game, room.disconnected(now), room.waiting,
+                room.turnSecondsLeft(now));
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -183,8 +184,14 @@ public final class RoomServer {
             try {
                 DataInputStream in = new DataInputStream(new ByteArrayInputStream(body));
                 if (in.readUnsignedByte() != VERSION) throw new Rejected("Versi aplikasi berbeda.");
-                request(clientAddress(exchange), in.readUnsignedByte(), in.readUTF(), in.readUTF(), in.readUTF(),
-                        in.readInt(), in.readInt(), in.read() == 1, in.read() == EXTENSION_RULES, out);
+                int action = in.readUnsignedByte();
+                String code = in.readUTF(), token = in.readUTF(), input = in.readUTF();
+                int revision = in.readInt(), move = in.readInt();
+                boolean actionExtension = in.read() == 1;
+                boolean expanded = in.read() == EXTENSION_RULES;
+                boolean presenceAware = action == POLL && in.read() == 3;
+                request(clientAddress(exchange), action, code, token, input,
+                        revision, move, actionExtension, expanded, presenceAware, out);
             } catch (Rejected e) {
                 out.writeUTF(e.getMessage());
             } catch (EOFException | UTFDataFormatException e) {
@@ -286,7 +293,7 @@ public final class RoomServer {
         try {
             request(address, action, code.trim().toUpperCase(java.util.Locale.ROOT), token, input,
                     revision, move, action == JOIN || action == PLAY,
-                    action == CREATE || action == JOIN || action == PLAY, out);
+                    action == CREATE || action == JOIN || action == PLAY, true, out);
         } catch (Rejected e) {
             out.writeUTF(e.getMessage());
         }
@@ -342,7 +349,7 @@ public final class RoomServer {
 
     synchronized void request(String address, int action, String code, String token, String input, int revision,
                               int move, boolean supportsActionExtension, boolean expandedExtensions,
-                              DataOutputStream out) throws IOException {
+                              boolean presenceAware, DataOutputStream out) throws IOException {
         if (action == JOIN) {
             input = name(input);
             checkJoin(address, clock.getAsLong());
@@ -391,13 +398,13 @@ public final class RoomServer {
                     ? room.kickedTokens.get(token) : "Sesi berakhir.");
             if (action == READY || action == KICK) room.seen[seat] = now;
             if (action == PLAY || action == POLL || action == START && room.game == null) {
-                if (room.game != null && room.game.turn == seat) room.skipDisconnected(now);
+                if (room.game != null && room.game.turn == seat) room.expireTurn(now);
                 room.seen[seat] = now;
                 if (action == POLL && room.betweenRounds() && now - room.finishedAt >= BREAK_SECONDS * 1000L)
                     room.deal(now);
-                room.skipDisconnected(now);
+                room.expireTurn(now);
             }
-            if (action == LEAVE) {
+            if (action == LEAVE || (action == POLL && revision == room.revision && !presenceAware)) {
                 if (room.game == null || !room.game.over || room.betweenRounds()) {
                     if (seat == 0 || room.game != null) rooms.remove(code);
                     else room.remove(seat);
@@ -434,12 +441,12 @@ public final class RoomServer {
                     throw new Rejected("Langkah tidak sah.");
                 room.game.play(move == -1 ? null : options.get(move));
                 room.revision++;
+                room.turnStartedAt = now;
                 if (room.game.over) room.finishRound(now);
-                else room.skipDisconnected(now);
             } else if (action != POLL) throw new Rejected("Perintah tidak dikenal.");
         }
         out.writeUTF("");
-        if (action == LEAVE || (action == POLL && revision == room.revision)) {
+        if (action == LEAVE || (action == POLL && revision == room.revision && !presenceAware)) {
             out.writeBoolean(false);
             return;
         }
@@ -468,6 +475,15 @@ public final class RoomServer {
         out.writeByte(2);
         out.writeBoolean(room.publicRoom);
         for (boolean ready : room.ready) out.writeBoolean(ready);
+        // Presence + waiting + turn timer (marker 3), appended after
+        // every older field. No token leaves through here: only a
+        // disconnected flag per seat, whether the seat was auto-passed
+        // and waits for the next round, and seconds left for the
+        // player whose turn it is (-1 when no timer runs).
+        out.writeByte(3);
+        for (boolean down : room.disconnected(now)) out.writeBoolean(down);
+        for (boolean wait : room.waiting) out.writeBoolean(wait);
+        out.writeInt(room.turnSecondsLeft(now));
     }
 
     private static final class Room {
@@ -491,6 +507,8 @@ public final class RoomServer {
         int firstPlayer;
         int revision = 1;
         long startedAt, roundStartedAt, finishedAt;
+        long turnStartedAt;
+        final boolean[] waiting = new boolean[SEATS];
         Game game;
 
         Room(String address, String host, long now, int rounds, boolean expandedExtensions,
@@ -574,6 +592,8 @@ public final class RoomServer {
             finishedAt = 0;
             game = new Game(RANDOM, names, scores.size() + 1);
             game.turn = firstPlayer;
+            turnStartedAt = now;
+            Arrays.fill(waiting, false);
             game.expandedExtensions = expandedExtensions;
             revision++;
         }
@@ -589,17 +609,38 @@ public final class RoomServer {
             return game != null && game.over && scores.size() < rounds;
         }
 
-        void skipDisconnected(long now) {
-            if (game == null || game.over || now - seen[game.turn] <= TIMEOUT) return;
-            // Pause instead of playing an entire round of passes in an empty room.
-            if (now - lastContact() > TIMEOUT) return;
-            while (!game.over && now - seen[game.turn] > TIMEOUT) {
-                int player = game.turn;
-                game.play(null);
-                game.last[player] = "PASS";
-                revision++;
-                if (game.over) finishRound(now);
-            }
+        static final long DISCONNECTED_MS = 10_000L;
+
+        boolean[] disconnected(long now) {
+            boolean[] down = new boolean[SEATS];
+            for (int i = 0; i < SEATS; i++)
+                down[i] = tokens[i] != null && now - seen[i] > DISCONNECTED_MS;
+            return down;
+        }
+
+        // Only the player whose turn it is has a timer: 120 seconds
+        // from when the turn reached them, connected or not.
+        int turnSecondsLeft(long now) {
+            if (game == null || game.over) return -1;
+            long left = turnStartedAt + TIMEOUT - now;
+            return (int) Math.max(0, Math.min(120, (left + 999) / 1000));
+        }
+
+        // Turn timer expiry: the player is auto-passed (PASS) and from
+        // then on waits for the next round, even after reconnecting
+        // (BangBoss, 31 Dec 2026 18:26 WIB). Their seat stays theirs;
+        // Game.play already skips passed seats, so their later turns
+        // never wait another 120 seconds. A player who returns before
+        // the timer ends simply keeps playing this round.
+        void expireTurn(long now) {
+            if (game == null || game.over || now - turnStartedAt <= TIMEOUT) return;
+            int player = game.turn;
+            game.play(null);
+            game.last[player] = "PASS";
+            waiting[player] = true;
+            revision++;
+            turnStartedAt = now;
+            if (game.over) finishRound(now);
         }
 
         long lastContact() {
