@@ -346,8 +346,8 @@ assert.strictEqual(soundKindForMove({kind:'seri', target:-1, label:'5♥  6♥  
 assert.strictEqual(soundKindForMove(null), '');
 // Reconnect: timer hanya pemain giliran, format m:ss; sesi tersimpan
 // hanya kode 8 digit + token, selain itu ditolak.
-assert.strictEqual(formatTurnTimer(120), '2:00');
-assert.strictEqual(formatTurnTimer(107), '1:47');
+assert.strictEqual(formatTurnTimer(60), '1:00');
+assert.strictEqual(formatTurnTimer(59), '0:59');
 assert.strictEqual(formatTurnTimer(0), '0:00');
 assert.strictEqual(formatTurnTimer(-1), '');
 assert.deepStrictEqual(parseResume(JSON.stringify({code:'12345678', token:'abc'})),

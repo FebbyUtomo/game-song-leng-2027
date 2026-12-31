@@ -88,8 +88,9 @@ final class RoomSession {
                 && update.revision == state.revision && update.code.equals(state.code)) {
             // Presence-only refresh: keep the same state/game objects so
             // the player's selection survives, and only redraw when a
-            // putus/menunggu flag actually flips. The turn timer counts
-            // down locally on screen.
+            // putus/menunggu flag actually flips, or the turn timer
+            // appears after 60 seconds without a move. The timer then
+            // counts down locally on screen.
             changed = offline != disconnected;
             for (int i = 0; i < SEATS; i++) {
                 if (state.disconnected[i] != update.disconnected[i]
@@ -97,6 +98,8 @@ final class RoomSession {
                 state.disconnected[i] = update.disconnected[i];
                 state.waiting[i] = update.waiting[i];
             }
+            if ((state.turnSecondsLeft < 0) != (update.turnSecondsLeft < 0))
+                changed = true;
             state.turnSecondsLeft = update.turnSecondsLeft;
         } else if (update != null) state = update;
         if (error != null && (state == null || (action == POLL && !disconnected))) {

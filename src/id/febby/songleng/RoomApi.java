@@ -44,8 +44,8 @@ final class RoomApi {
         final boolean[] ready = new boolean[SEATS];
         // Reconnect presence (marker 3): per-seat disconnected flag
         // (no contact for over 10s) and seconds left on the current
-        // turn only; -1 when no turn timer runs (lobby, round over,
-        // or an older server that does not send marker 3).
+        // turn only, shown after 60s without a move; -1 while hidden
+        // (first minute, lobby, round over, or an older server).
         final boolean[] disconnected = new boolean[SEATS];
         // Seats auto-passed this round: back in the room, but waiting
         // for the next round instead of playing this one.

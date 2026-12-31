@@ -618,12 +618,18 @@ public final class RoomServer {
             return down;
         }
 
-        // Only the player whose turn it is has a timer: 120 seconds
-        // from when the turn reached them, connected or not.
+        // Only the player whose turn it is has a timer, and it only
+        // appears after 60 seconds without a move (BangBoss, 31 Dec
+        // 2026 18:30 WIB): -1 hides it for the first minute, then it
+        // counts down the remaining 60 of the 120-second limit.
+        // Any move ends the turn and resets this for the next player.
+        static final long TIMER_SHOW_AFTER_MS = 60_000L;
+
         int turnSecondsLeft(long now) {
             if (game == null || game.over) return -1;
+            if (now - turnStartedAt < TIMER_SHOW_AFTER_MS) return -1;
             long left = turnStartedAt + TIMEOUT - now;
-            return (int) Math.max(0, Math.min(120, (left + 999) / 1000));
+            return (int) Math.max(0, Math.min(60, (left + 999) / 1000));
         }
 
         // Turn timer expiry: the player is auto-passed (PASS) and from

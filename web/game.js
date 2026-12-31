@@ -64,10 +64,12 @@ function clearResume() {
   try { window.localStorage.removeItem('songResume'); } catch {}
   storage('localStorage', 'songResume', '');
 }
-// Only the player whose turn it is has a timer (120 seconds).
+// Only the player whose turn it is has a timer, and it only appears
+// after 60 seconds without a move, counting down the last 60 of the
+// 120-second limit (server sends -1 while it stays hidden).
 function formatTurnTimer(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '';
-  const left = Math.max(0, Math.min(120, Math.ceil(seconds)));
+  const left = Math.max(0, Math.min(60, Math.ceil(seconds)));
   return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
 }
 let turnDeadline = 0;
@@ -1471,7 +1473,8 @@ async function refreshWatch(view) {
     view.stream = data.stream;
     storage('sessionStorage', 'watchRoom', view.code + ':' + view.stream);
     notice('');
-    const presence = JSON.stringify([data.disconnected, data.waiting]);
+    const presence = JSON.stringify([data.disconnected, data.waiting,
+      data.turnSecondsLeft >= 0]);
     if (view.revision !== data.revision || view.presence !== presence) {
       renderWatch(data);
       view.revision = data.revision;

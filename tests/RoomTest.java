@@ -126,14 +126,27 @@ public final class RoomTest {
         players[0] = call(server, CREATE, "", "", "HostPutus", VIS_PRIVATE, 3);
         for (int i = 1; i < SEATS; i++) players[i] = join(players[0].code, "Tamu " + i);
         State start = startReady(players[0], players);
-        check(start.turnSecondsLeft == 120 && !start.disconnected[0]);
+        check(start.turnSecondsLeft == -1 && !start.disconnected[0]);
         clock.addAndGet(11_000);
         State guest = send(players[1], POLL, 0);
         check(guest.disconnected[0] && !guest.disconnected[1]);
-        check(guest.turnSecondsLeft == 109);
-        clock.addAndGet(109_000);
+        // Timer sembunyi menit pertama walau pemain putus.
+        check(guest.turnSecondsLeft == -1);
+        clock.addAndGet(19_000);
         guest = send(guest, POLL, 0);
-        check(guest.game.turn == 0 && guest.turnSecondsLeft == 0 && !guest.waiting[0]);
+        check(guest.turnSecondsLeft == -1); // detik 30
+        clock.addAndGet(29_000);
+        guest = send(guest, POLL, 0);
+        check(guest.turnSecondsLeft == -1); // detik 59
+        clock.addAndGet(1_000);
+        guest = send(guest, POLL, 0);
+        check(guest.turnSecondsLeft == 60); // detik 60: timer muncul
+        clock.addAndGet(59_000);
+        guest = send(guest, POLL, 0);
+        check(guest.game.turn == 0 && guest.turnSecondsLeft == 1 && !guest.waiting[0]); // detik 119
+        clock.addAndGet(1_000);
+        guest = send(guest, POLL, 0);
+        check(guest.game.turn == 0 && guest.turnSecondsLeft == 0 && !guest.waiting[0]); // detik 120
         clock.incrementAndGet();
         guest = send(guest, POLL, 0);
         check(guest.game.turn == 1 && guest.waiting[0]
@@ -158,7 +171,7 @@ public final class RoomTest {
                 && returning.turnSecondsLeft == 60);
         moves = returning.game.moves();
         State played = send(returning, PLAY, moves.isEmpty() ? -1 : moves.indexOf(Game.hint(moves)));
-        check(!played.waiting[seat]);
+        check(!played.waiting[seat] && played.turnSecondsLeft == -1); // giliran baru: timer sembunyi lagi
         // Selesaikan ronde; ronde berikutnya host main normal lagi.
         State current = played;
         int turns = 0;
