@@ -47,7 +47,7 @@ public class ResultLogTest {
         game.hands.set(1, Arrays.asList(Game.JOKER));
         game.hands.set(2, Arrays.asList(2, 3));
         String passed = ResultLog.format(game, false, "2026-12-27 16:00:00");
-        check(passed.contains("Sari menang!"));
+        check(passed.contains("Seri!")); // poin tertinggi Wira/Nisa -7 seri; sisa tersedikit Sari tidak lagi menang
         check(passed.contains("Peringkat akhir\n1. Wira · -7 poin\n1. Nisa · -7 poin"
                 + "\n3. Tono · -20 poin\n4. Sari · -50 poin\n5. Raka · -67 poin"));
         System.out.println("Ringkasan Log dan Bagikan lulus.");

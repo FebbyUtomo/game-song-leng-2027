@@ -58,10 +58,10 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 ### Tujuan & giliran
 
 - 5 pemain, masing-masing 20 kartu. Tidak ada ambil atau buang kartu.
-- Habiskan kartumu duluan untuk menang ronde.
+- Pemenang ronde adalah pemain berpoin tertinggi ronde itu.
 - Satu giliran hanya satu tindakan: buka kelompok baru atau sambung ke meja.
 - Tidak ada langkah? Pilih **Lewat**. Pemain yang sudah lewat menunggu pembagian berikutnya, meskipun ada sambungan baru.
-- Bila semua sudah lewat, sisa kartu paling sedikit menang; jika sama, seri.
+- Bila semua sudah lewat, poin tertinggi tetap menang; poin tertinggi sama berarti seri.
 
 ### Pembagian kartu
 
@@ -119,6 +119,7 @@ Ini varian ringkas Leng, bukan aturan baku semua daerah. Rujukan: [Pagat](https:
 - Habis dengan sambungan: **LENG +50**.
 - Habis dengan seri atau kelompok minimal tiga kartu senilai: **SONG +100**.
 - Semua 20 kartu habis sekaligus pada giliran pertama: **SONG awal +150**, menggantikan bonus biasa.
+- Pemenang ronde ditentukan poin tertinggi ronde itu, sesudah bonus LENG/SONG dan batas mati di awal −100; bukan sisa kartu paling sedikit.
 - **Petunjuk** memilih seluruh kartu jika bisa dikelompokkan secara sah dengan minimal satu seri pembuka, lalu ketuk **Turunkan**.
 
 ### Main online
@@ -158,7 +159,7 @@ java -cp build/tests id.febby.songleng.GameTest
 
 ## Log hasil dan berbagi
 
-Saat melawan komputer, **Peringkat akhir** muncul sebelum rekap kartu di layar hasil, Log, dan teks yang dibagikan. Urutan berdasarkan poin, bukan jumlah kartu. Jika semua lewat, pemenang tetap ditentukan dari sisa kartu tersedikit.
+Saat melawan komputer, **Peringkat akhir** muncul sebelum rekap kartu di layar hasil, Log, dan teks yang dibagikan. Urutan berdasarkan poin, bukan jumlah kartu. Jika semua lewat, pemenang tetap ditentukan dari poin tertinggi ronde itu.
 
 Setiap permainan yang selesai tercatat sekali di **Log hasil** pada perangkat ini. Pilih entri untuk melihat waktu, pemenang atau seri, putaran, jumlah kartu tersisa, total poin dan rinciannya untuk kelima pemain. Log lama tetap bisa dibaca tanpa rincian baru.
 

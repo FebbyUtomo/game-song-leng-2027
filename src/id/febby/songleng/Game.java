@@ -923,14 +923,20 @@ final class Game implements Serializable {
         return details.length() == 0 ? "Tidak ada kartu" : details.toString().replace('-', '−');
     }
 
+    // Round winner is the highest points of the round (BangBoss,
+    // 1 Jan 2027: "Pemenang ronde harus poin tertinggi"), after
+    // LENG/SONG bonuses and the dead-start -100 cap in points().
+    // Fewest leftover cards no longer decides it: on his screenshot
+    // Febby had the fewest cards but -27 against Dewi's -25, so
+    // Dewi wins the round. A shared highest score is a draw.
     String result() {
-        int min = HAND_SIZE + 1, winner = -1;
+        int best = Integer.MIN_VALUE, winner = -1;
         for (int i = 0; i < PLAYERS; i++) {
-            int size = hands.get(i).size();
-            if (size < min) {
-                min = size;
+            int score = points(i);
+            if (score > best) {
+                best = score;
                 winner = i;
-            } else if (size == min) winner = -1;
+            } else if (score == best) winner = -1;
         }
         return winner < 0 ? "Seri!" : name(winner) + " menang!";
     }

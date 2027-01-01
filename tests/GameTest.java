@@ -795,11 +795,55 @@ public class GameTest {
         check(game.points(3) == -45);
         game.over = true;
         game.passes = PLAYERS;
-        check(game.result().equals("Seri!"));
+        // Winner is highest points (Ayu -30), not fewest cards.
+        check(game.result().equals("Ayu menang!"));
         game.hands.set(4, Arrays.asList(10, 11));
         check(game.result().equals("Dewi menang!"));
         game.hands.get(0).clear();
         check(game.points(0) == 0 && game.pointDetails(0).equals("Tidak ada kartu"));
+    }
+
+
+    // Pemenang ronde = poin tertinggi (BangBoss, 1 Jan 2027).
+    // Screenshot: Dewi -25, Febby -27, Bima -35, Citra -38, Ayu -54,
+    // Febby sisa kartu paling sedikit tapi peringkat 2 -> Dewi menang.
+    private static void pemenangPoinTertinggi() {
+        Game game = new Game(new Random(7),
+                new String[]{"Febby", "Ayu", "Bima", "Citra", "Dewi"});
+        // Febby -27 (3 kartu, paling sedikit), Ayu -54, Bima -35,
+        // Citra -38, Dewi -25.
+        game.hands.set(0, new ArrayList<>(Arrays.asList(12, 8, 7)));
+        game.hands.set(1, new ArrayList<>(Arrays.asList(12, 25, 38, 8, 21, 5)));
+        game.hands.set(2, new ArrayList<>(Arrays.asList(12, 25, 8, 5)));
+        game.hands.set(3, new ArrayList<>(Arrays.asList(12, 25, 8, 21)));
+        game.hands.set(4, new ArrayList<>(Arrays.asList(9, 8, 3, 1)));
+        for (int i = 0; i < PLAYERS; i++) game.opened[i] = true;
+        game.over = true;
+        check(game.points(0) == -27 && game.points(1) == -54
+                && game.points(2) == -35 && game.points(3) == -38
+                && game.points(4) == -25);
+        check(game.hands.get(0).size() < game.hands.get(4).size());
+        check(game.result().equals("Dewi menang!"));
+        // Seri poin tertinggi.
+        game.hands.set(0, new ArrayList<>(Arrays.asList(9, 8, 3, 1)));
+        check(game.points(0) == -25 && game.result().equals("Seri!"));
+        // LENG +50 tetap menang atas semua minus.
+        game.hands.get(0).clear();
+        game.bonus[0] = 50;
+        check(game.points(0) == 50 && game.result().equals("Febby menang!"));
+        // Cap mati di awal -100 ikut dihitung: Ayu sisa mentah -137
+        // dibatasi -100, tetap kalah dari Dewi -25; dan bila semua
+        // lain di bawah -100, pemain tercap yang menang.
+        game.bonus[0] = 0;
+        game.hands.set(0, new ArrayList<>(Arrays.asList(JOKER, JOKER_BLACK, 9, 22)));
+        game.hands.set(1, new ArrayList<>(Arrays.asList(JOKER, JOKER_BLACK, 9, 22, 35, 6)));
+        game.opened[1] = false;
+        check(game.points(1) == -100 && game.result().equals("Dewi menang!"));
+        for (int i : new int[]{0, 2, 3, 4}) {
+            game.hands.set(i, new ArrayList<>(Arrays.asList(JOKER, JOKER_BLACK, 9, 22, 35, 6)));
+            game.opened[i] = true;
+        }
+        check(game.points(0) == -137 && game.result().equals("Ayu menang!"));
     }
 
     // Mati di awal cap -100 (BangBoss, 31 Dec 2026 00:17 WIB).
@@ -853,7 +897,7 @@ public class GameTest {
         for (int i = 2; i < PLAYERS; i++) game.play(null);
         check(game.round == 2 && game.turn == 1 && game.passes == 4);
         game.play(null);
-        check(game.over && game.passes == PLAYERS && game.result().equals("Seri!"));
+        check(game.over && game.passes == PLAYERS && game.result().equals("Kamu menang!"));
         check(game.points(0) == -5 && game.points(1) == -10);
     }
 
@@ -1413,6 +1457,7 @@ public class GameTest {
         seriPenuh();
         penurunPertamaPvp();
         scoring();
+        pemenangPoinTertinggi();
         matiDiAwal();
         finishingBonuses();
         skipPassedPlayers();
